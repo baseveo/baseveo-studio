@@ -6,6 +6,7 @@
 
 /** A screen of Studio, with what its path selects. */
 export type Route =
+  | { readonly screen: 'home' }
   | {
       readonly screen: 'tables';
       readonly schema: string | null;
@@ -20,9 +21,6 @@ export type Route =
   | { readonly screen: 'files' }
   | { readonly screen: 'functions'; readonly name: string | null }
   | { readonly screen: 'not-found' };
-
-/** The screen an empty path opens. */
-export const defaultRoute: Route = { screen: 'tables', schema: null, table: null, query: '' };
 
 function splitOnce(text: string, separator: string): string[] {
   const index = text.indexOf(separator);
@@ -44,10 +42,10 @@ export function parseRoute(location: string): Route {
   }
   const [screen, ...rest] = segments;
   if (screen === undefined) {
-    return defaultRoute;
+    return { screen: 'home' };
   }
   if (screen === 'tables' && rest.length === 0) {
-    return defaultRoute;
+    return { screen: 'tables', schema: null, table: null, query: '' };
   }
   if (screen === 'tables' && rest.length === 2 && rest[0] !== undefined && rest[1] !== undefined) {
     return { screen: 'tables', schema: rest[0], table: rest[1], query };
@@ -79,6 +77,7 @@ export function routePath(route: Route): string {
           }`;
     case 'functions':
       return route.name === null ? '/functions' : `/functions/${encodeURIComponent(route.name)}`;
+    case 'home':
     case 'not-found':
       return '/';
     default:

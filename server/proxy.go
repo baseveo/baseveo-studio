@@ -32,6 +32,24 @@ type apiSettings struct {
 	schema string
 	// allowedHosts are the host names the page may be opened at (STUDIO_ALLOWED_HOSTS).
 	allowedHosts []string
+	// connection is what the home screen shows to connect an application.
+	connection connection
+}
+
+// connection is how an application reaches the project. All of it is public, and all of it is
+// optional: a nil value is one the screen shows as not configured.
+type connection struct {
+	// APIURL is the gateway as applications reach it (STUDIO_PUBLIC_API_URL).
+	APIURL *string `json:"apiURL"`
+	// AnonKey is the key that ships in applications (ANON_KEY).
+	AnonKey  *string         `json:"anonKey"`
+	Database databaseAddress `json:"database"`
+}
+
+// databaseAddress is where Postgres is published (STUDIO_DATABASE_HOST and STUDIO_DATABASE_PORT).
+type databaseAddress struct {
+	Host *string `json:"host"`
+	Port *int    `json:"port"`
 }
 
 type errorBody struct {
@@ -41,6 +59,7 @@ type errorBody struct {
 
 type configBody struct {
 	Schema string `json:"schema"`
+	connection
 }
 
 func writeError(writer http.ResponseWriter, status int, code, message string) {
@@ -108,7 +127,7 @@ func newAPIHandler(settings apiSettings) http.Handler {
 		if name == "/config" && request.Method == http.MethodGet {
 			writer.Header().Set("Content-Type", "application/json")
 			writer.Header().Set("Cache-Control", "no-store")
-			if err := json.NewEncoder(writer).Encode(configBody{Schema: settings.schema}); err != nil {
+			if err := json.NewEncoder(writer).Encode(configBody{Schema: settings.schema, connection: settings.connection}); err != nil {
 				slog.Warn("config response not written", "error", err)
 			}
 			return
@@ -168,14 +187,15 @@ func crossSite(request *http.Request) bool {
 // statusClientClosedRequest is the status nginx made common for a request its client gave up on.
 const statusClientClosedRequest = 499
 
-// parseAPIURL checks STUDIO_API_URL: an absolute http or https URL.
-func parseAPIURL(raw string) (*url.URL, error) {
+// parseAPIURL checks the URL of the gateway that the variable name gives: an absolute http or
+// https URL.
+func parseAPIURL(name, raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return nil, err
 	}
 	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return nil, errors.New("STUDIO_API_URL must be an absolute http or https URL, such as http://gateway:8000")
+		return nil, errors.New(name + " must be an absolute http or https URL, such as http://gateway:8000")
 	}
 	return parsed, nil
 }

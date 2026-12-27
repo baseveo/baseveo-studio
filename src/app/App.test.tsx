@@ -17,7 +17,27 @@ describe('App', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('opens on the home screen, with what its server tells about the project', async () => {
+    showApp({
+      'GET /api/config': {
+        body: {
+          schema: 'public',
+          apiURL: 'https://api.example.com',
+          anonKey: 'anon-key-of-the-project',
+          database: { host: null, port: null },
+        },
+      },
+      'GET /api/meta/v1/schemas/public/tables': { body: { tables: [todosTable] } },
+      'GET /api/auth/v1/admin/users': { body: { users: [], total: 0 } },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeTruthy();
+    expect(screen.getByText('https://api.example.com')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('opens the table editor without asking for a key, through its own server', async () => {
+    window.history.replaceState(null, '', '/tables');
     const fake = showApp({
       'GET /api/meta/v1/schemas/public/tables': { body: { tables: [todosTable] } },
       'GET /api/rest/v1/todos': { body: [] },
@@ -143,6 +163,7 @@ describe('App', () => {
   });
 
   it('gives each screen its address', async () => {
+    window.history.replaceState(null, '', '/tables');
     showApp({ 'GET /api/meta/v1/schemas/public/tables': { body: { tables: [] } } });
 
     fireEvent.click(await screen.findByRole('link', { name: 'SQL editor' }));

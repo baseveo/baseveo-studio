@@ -58,6 +58,7 @@ export function App({ origin = window.location.origin, fetchFunction = fetch }: 
     <Studio
       transport={transport}
       schema={config.schema}
+      connection={config}
       location={location}
       topBar={<TopBar schema={config.schema} />}
     />

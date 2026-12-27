@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -102,7 +103,7 @@ func readAPISettings(lookup func(string) string) (apiSettings, error) {
 	if strings.Contains(strings.ToLower(serviceKey), "change-me") {
 		return apiSettings{}, errors.New("SERVICE_ROLE_KEY is an example value: set the key the gateway uses")
 	}
-	target, err := parseAPIURL(rawURL)
+	target, err := parseAPIURL("STUDIO_API_URL", rawURL)
 	if err != nil {
 		return apiSettings{}, err
 	}
@@ -121,7 +122,44 @@ func readAPISettings(lookup func(string) string) (apiSettings, error) {
 			allowed = append(allowed, trimmed)
 		}
 	}
-	return apiSettings{target: target, serviceKey: serviceKey, schema: schema, allowedHosts: allowed}, nil
+	connection, err := readConnection(lookup)
+	if err != nil {
+		return apiSettings{}, err
+	}
+	// The page shows the anon key: the same value under both names would hand the other one out.
+	if connection.AnonKey != nil && *connection.AnonKey == serviceKey {
+		return apiSettings{}, errors.New("ANON_KEY and SERVICE_ROLE_KEY are the same: Studio shows the first one in the browser")
+	}
+	return apiSettings{target: target, serviceKey: serviceKey, schema: schema, allowedHosts: allowed, connection: connection}, nil
+}
+
+// readConnection reads what the home screen shows to connect an application; all of it is
+// optional.
+func readConnection(lookup func(string) string) (connection, error) {
+	read := connection{AnonKey: optional(lookup("ANON_KEY"))}
+	if raw := lookup("STUDIO_PUBLIC_API_URL"); raw != "" {
+		if _, err := parseAPIURL("STUDIO_PUBLIC_API_URL", raw); err != nil {
+			return connection{}, err
+		}
+		read.APIURL = optional(strings.TrimRight(raw, "/"))
+	}
+	read.Database.Host = optional(lookup("STUDIO_DATABASE_HOST"))
+	if raw := lookup("STUDIO_DATABASE_PORT"); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 {
+			return connection{}, fmt.Errorf("STUDIO_DATABASE_PORT %q is not a port number", raw)
+		}
+		read.Database.Port = &port
+	}
+	return read, nil
+}
+
+// optional returns nil for a variable that is not set.
+func optional(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 func environment(name, fallback string) string {
