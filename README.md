@@ -1,6 +1,6 @@
 # baseveo-studio
 
-Baseveo's web dashboard. Today: home (API URL, `anon` key and first request of an application), API documentation (the project's own tables and functions, with samples for the SDK and curl), table editor (filter, sort, add, edit, delete, export, import rows; create and change tables), SQL editor (completion, tabs, saved scripts, templates, format, query plans, charts and exports of results, cancel, history), schema view (tables, primary keys and the references between them), users (search, sort, filter, create, invite, sign-in and password reset links, bans, second factors, metadata, delete), access policies (row level security per table, policies created from templates, edited or deleted, with the SQL shown before it runs and copied for a migration), edge functions (code, versions, secrets, logs, try a call) and files (buckets with their visibility, size limit and allowed types; folders, search, sort, upload, preview, move, copy, signed URLs, download, delete, access policies). Coming: logs.
+Baseveo's web dashboard. Today: home (API URL, `anon` key and first request of an application), API documentation (the project's own tables and functions, with samples for the SDK and curl), table editor (filter, sort, add, edit, delete, export, import rows; create and change tables), SQL editor (completion, tabs, saved scripts, templates, format, query plans, charts and exports of results, cancel, history), schema view (tables, primary keys and the references between them), users (search, sort, filter, create, invite, sign-in and password reset links, bans, second factors, metadata, delete), access policies (row level security per table, policies created from templates, edited or deleted, with the SQL shown before it runs and copied for a migration), edge functions (code, versions, secrets, logs, try a call) and files (buckets with their visibility, size limit and allowed types; folders, search, sort, upload, preview, move, copy, signed URLs, download, delete, access policies), private Realtime channels (their access policies). Coming: logs.
 
 The same screens will be those of the Baseveo Cloud console: this repository also publishes them as the `@baseveo/studio` package, which the console mounts. Self-hosters use the image below.
 
@@ -36,7 +36,7 @@ pnpm install && pnpm dev
 
 Vite sends `/api/` to that stack's Studio, which adds the key (`STUDIO_DEV_API` names another one).
 
-Each screen has its address (`/`, `/tables/public/todos`, `/sql`, `/schema`, `/users`, `/policies`, `/files`, `/functions/send-email`), which can be bookmarked or shared. A table's address holds its filters, sort and page too: `/tables/public/todos?filter=email:ilike:*@acme.com&order=created_at.desc`.
+Each screen has its address (`/`, `/tables/public/todos`, `/sql`, `/schema`, `/users`, `/policies`, `/files`, `/realtime`, `/functions/send-email`), which can be bookmarked or shared. A table's address holds its filters, sort and page too: `/tables/public/todos?filter=email:ilike:*@acme.com&order=created_at.desc`.
 
 ## The package
 
@@ -121,6 +121,23 @@ Studio is released with Baseveo: the same `vX.Y.Z` tag as the services, tested w
 
   Copy SQL puts it on the clipboard, for a migration.
 
+- **Private Realtime channels** open with the policies of `realtime.messages`, under Private channels: `SELECT` receives and `INSERT` sends, for broadcasts and for presence apart, so a chat with presence takes four policies. The templates let in signed-in users on one topic, the user whose ID ends the topic, or the members that a table lists. To let the members of a project receive in `project:<id>`, with a table `project_members (project_id, user_id)`:
+
+  ```sql
+  create policy "receive broadcasts: project_members of project:" on "realtime"."messages"
+    as permissive
+    for select
+    to "authenticated"
+    using (extension = 'broadcast' and exists (
+      select 1 from "public"."project_members" as member
+      where messages.topic = 'project:' || member."project_id"
+        and member."user_id" = baseveo.user_id()
+    ));
+  ```
+
+  The policy reads `project_members` as the user who joins, who must therefore see their own row of it.
+
+- **A changed policy applies to the next join.** The realtime service reads the rights when a client joins, and again when its token changes or expires; a client already in a channel keeps its rights until then. Removing a policy does not put anyone out at once.
 - Edge functions go through `/functions/v1/admin`, for a project that runs them ([contract](https://github.com/Baseveo/baseveo-functions/blob/main/functions.md)).
   - Studio edits and deploys a function that imports nothing. The CLI bundles the others: Studio shows their files. A change made here is not in your repository: `baseveo functions download <name> --remote` brings it back.
   - A deployment replaces the version that you read, and nothing else: if someone deployed in the meantime, it is refused. A version that does not start is refused with its error, and the active one stays.
