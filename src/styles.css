@@ -1873,3 +1873,27 @@
   background: var(--mint-wash);
   color: var(--green-text);
 }
+
+/* Users */
+.baseveo-studio .badges {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.baseveo-studio .badge.banned {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.baseveo-studio .side-panel details pre {
+  overflow-x: auto;
+}
+
+.baseveo-studio button.link {
+  min-height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--green-text);
+  text-align: left;
+}
