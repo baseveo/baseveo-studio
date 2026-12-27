@@ -68,37 +68,51 @@ function shownNames() {
   return screen
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    .map((row) => within(row).getAllByRole('cell')[1]?.textContent);
 }
 
-const first = { sort: 'name', order: 'asc', limit: '100' };
+/** What a folder asks for: every name below it. A search asks for a page. */
+const whole = { sort: 'name', order: 'asc', limit: '1000' };
+const first = { ...whole, limit: '100' };
+
+function openFolder(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Folder ${name}` }));
+}
+
+function showSubfolders() {
+  fireEvent.click(screen.getByLabelText('Files of subfolders too'));
+}
 
 describe('searching and sorting files', () => {
   it('searches in the current folder and keeps it when the search is cleared', async () => {
     const { asked } = await open({
       [list]: [
-        { body: page(['a.txt']) },
-        { body: page([]) },
+        { body: page(['team/a.txt']) },
+        { body: page(['team/a.txt']) },
         { body: page(['team/Été 100%.txt']) },
+        { body: page(['team/a.txt']) },
       ],
     });
 
-    type('Filter by name prefix', 'team/');
+    openFolder('team');
+    await screen.findByText('a.txt');
     type('Search in names', 'été 100%');
-    expect(await screen.findByText('team/Été 100%.txt')).toBeDefined();
+    expect(await screen.findByText('Été 100%.txt')).toBeDefined();
     type('Search in names', '');
 
     expect(asked()).toEqual([
-      first,
-      { ...first, prefix: 'team/' },
+      whole,
+      { ...whole, prefix: 'team/' },
       { ...first, prefix: 'team/', search: 'été 100%' },
-      { ...first, prefix: 'team/' },
+      { ...whole, prefix: 'team/' },
     ]);
     await screen.findByText('Page 1');
   });
 
   it('sorts by a column, then the other way', async () => {
     const { asked } = await open({ [list]: { body: page(['a.txt']) } });
+    showSubfolders();
+    await screen.findByText('Page 1');
     expect(screen.getByRole('columnheader', { name: /Name/ }).ariaSort).toBe('ascending');
 
     click(/^Size/);
@@ -107,7 +121,7 @@ describe('searching and sorting files', () => {
     expect(screen.getByRole('columnheader', { name: /Name/ }).ariaSort).toBeNull();
     click(/^Modified/);
 
-    expect(asked().slice(1)).toEqual([
+    expect(asked().slice(2)).toEqual([
       { ...first, sort: 'size' },
       { ...first, sort: 'size', order: 'desc' },
       { ...first, sort: 'updated_at' },
@@ -118,6 +132,7 @@ describe('searching and sorting files', () => {
   it('goes through the pages, and back to the first one for another search or order', async () => {
     const { asked } = await open({
       [list]: [
+        { body: page(['a.txt']) },
         { body: page(['a/note.txt'], 'end-1') },
         { body: page(['b/note.txt'], 'end-2') },
         { body: page(['c/note.txt']) },
@@ -128,6 +143,8 @@ describe('searching and sorting files', () => {
       ],
     });
 
+    showSubfolders();
+    await screen.findByText('a/note.txt');
     click('Next');
     await screen.findByText('b/note.txt');
     click('Next');
@@ -144,7 +161,11 @@ describe('searching and sorting files', () => {
     type('Search in names', 'x');
     await screen.findByText('x.txt');
 
-    expect(asked().map(({ sort, search, after }) => [sort, search, after])).toEqual([
+    expect(
+      asked()
+        .slice(1)
+        .map(({ sort, search, after }) => [sort, search, after]),
+    ).toEqual([
       ['name', undefined, undefined],
       ['name', undefined, 'end-1'],
       ['name', undefined, 'end-2'],
@@ -162,13 +183,14 @@ describe('searching and sorting files', () => {
       'GET /storage/v1/list/logos': { body: page(['logo.svg']) },
     });
     type('Search in names', 'a');
+    await screen.findByText('a.txt');
     click(/^Size/);
 
     click('logos');
     await screen.findByText('logo.svg');
 
     expect(screen.getByLabelText('Search in names')).toHaveProperty('value', '');
-    expect(asked().at(-1)).toEqual(first);
+    expect(asked().at(-1)).toEqual(whole);
   });
 
   it('says when nothing matches', async () => {
@@ -183,12 +205,15 @@ describe('searching and sorting files', () => {
   it('shows why a search was refused, until one succeeds', async () => {
     await open({
       [list]: [
+        { body: page(['a.txt']) },
         { body: page(['a.txt'], 'end-1') },
         { status: 503, body: { error: 'unavailable', message: 'try again later' } },
         { body: page(['b.txt']) },
       ],
     });
 
+    showSubfolders();
+    await screen.findByText('Page 1');
     type('Search in names', 'b');
     expect((await screen.findByRole('alert')).textContent).toBe('try again later');
     // The page after a.txt belongs to the former list.
@@ -202,44 +227,35 @@ describe('searching and sorting files', () => {
 
 describe('answers that cross', () => {
   it.each([
-    ['success', held(page(['old.txt'], 'old-end'))],
+    ['success', held(page(['team/old.txt'], 'old-end'))],
     ['error', held({ error: 'unavailable', message: 'too late' }, 503)],
-  ])('ignores the late %s of a former folder', async (_kind, folder) => {
-    const search = held(page(['team/new.txt'], 'new-end'));
-    const { fake, asked } = await open({
-      [list]: [{ body: page(['a.txt']) }, folder.answer, search.answer, { body: page([]) }],
-      'DELETE /storage/v1/object/avatars/team/new.txt': { status: 204 },
+  ])('ignores the late %s of a former search', async (_kind, former) => {
+    const search = held(page(['new.txt'], 'new-end'));
+    const { asked } = await open({
+      [list]: [{ body: page(['a.txt']) }, former.answer, search.answer],
     });
 
-    type('Filter by name prefix', 'team/');
+    type('Search in names', 'ne');
     type('Search in names', 'new');
     await search.arrive();
-    click('Delete');
-    await folder.arrive();
+    await former.arrive();
 
-    expect(shownNames()).toEqual(['team/new.txt']);
+    expect(shownNames()).toEqual(['new.txt']);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('Page 1')).toBeDefined();
-    click('Confirm deletion');
-    await screen.findByText('No matching files.');
-    expect(fake.calls.find((call) => call.method === 'DELETE')?.url.pathname).toBe(
-      '/storage/v1/object/avatars/team/new.txt',
-    );
-    expect(asked().at(-1)).toEqual({ ...first, prefix: 'team/', search: 'new' });
+    expect(asked().at(-1)).toEqual({ ...first, search: 'new' });
   });
 
   it('keeps loading when a former answer comes first', async () => {
-    const folder = held(page(['old.txt'], 'old-end'));
-    const search = held(page(['new.txt']));
-    await open({ [list]: [{ body: page(['a.txt']) }, folder.answer, search.answer] });
+    const folder = held(page(['team/old.txt']));
+    const search = held(page(['team/new.txt']));
+    await open({ [list]: [{ body: page(['team/a.txt']) }, folder.answer, search.answer] });
 
-    type('Filter by name prefix', 'team/');
+    openFolder('team');
     type('Search in names', 'new');
     await folder.arrive();
 
-    expect(shownNames()).toEqual(['a.txt']);
-    expect(screen.getByText('Loading…')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true);
+    expect(screen.queryByText('old.txt')).toBeNull();
+    expect(screen.getByText('Loading files…')).toBeDefined();
     await search.arrive();
     expect(shownNames()).toEqual(['new.txt']);
   });
@@ -250,24 +266,14 @@ describe('answers that cross', () => {
       [list]: { body: page(['a.txt']) },
       'POST /storage/v1/object/avatars/me.txt': upload.answer,
     });
-    fireEvent.change(screen.getByLabelText(/Upload a file/), {
+    fireEvent.change(screen.getByLabelText(/Upload files/), {
       target: { files: [new File(['x'], 'me.txt')] },
     });
 
     type('Search in names', 'me');
     await upload.arrive();
 
-    expect(asked()).toEqual([first, { ...first, search: 'me' }, { ...first, search: 'me' }]);
-  });
-
-  it('does not carry a deletion over to another list', async () => {
-    const { fake } = await open({ [list]: { body: page(['a.txt']) } });
-    click('Delete');
-
-    type('Search in names', 'a');
+    expect(asked()).toEqual([whole, { ...first, search: 'me' }, { ...first, search: 'me' }]);
     await screen.findByText('Page 1');
-
-    expect(screen.queryByRole('button', { name: 'Confirm deletion' })).toBeNull();
-    expect(fake.calls.some((call) => call.method === 'DELETE')).toBe(false);
   });
 });

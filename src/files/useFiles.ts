@@ -42,16 +42,20 @@ export interface FilesState {
 }
 
 /**
- * The files of bucket that query asks for. Only the last request counts: a new one, or leaving
- * the bucket, drops the answer of the one before, whether it succeeded or not.
+ * The files of bucket that query asks for; nothing is read while it is null. Only the last
+ * request counts: a new one, or leaving the bucket, drops the answer of the one before, whether it
+ * succeeded or not.
  */
-export function useFiles(client: ApiClient, bucket: string, query: FileQuery): FilesState {
-  const [read, setRead] = useState<{ page: ObjectPage; query: FileQuery } | null>(null);
+export function useFiles(client: ApiClient, bucket: string, query: FileQuery | null): FilesState {
+  const [read, setRead] = useState<{ page: ObjectPage; query: FileQuery | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [readings, setReadings] = useState(0);
 
   useEffect(() => {
+    if (query === null) {
+      return;
+    }
     const request = new AbortController();
     const { prefix, search, sort, direction, starts } = query;
     setLoading(true);

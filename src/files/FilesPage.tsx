@@ -1,22 +1,30 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 
-import { errorMessage, type ApiClient, type BucketSettings, type ObjectOrder } from '../api/client';
-import type { Bucket, StoredObject } from '../api/schemas';
+import { errorMessage, type ApiClient, type BucketSettings } from '../api/client';
+import type { Bucket } from '../api/schemas';
+import type { CopyText } from '../snippets/CopyButton';
+import { BucketFiles } from './BucketFiles';
 import { BucketSettingsPanel, SettingsFields } from './BucketSettingsForm';
 import { emptySettingsText, parseSettings, type SettingsText } from './bucketSettings';
-import { FileSortHeader } from './FileSortHeader';
 import { saveWithLink } from './saveWithLink';
-import { formatSize } from './formatSize';
-import { firstFiles, useFiles, type FileQuery } from './useFiles';
 
 interface FilesPageProps {
   readonly client: ApiClient;
+  /** The gateway as applications reach it, for links; null when it is not configured. */
+  readonly apiURL?: string | null;
   /** Saves downloaded contents on the user's machine; replaced in tests. */
   readonly saveFile?: (contents: Blob, name: string) => void;
+  /** Copies text to the clipboard; replaced in tests. */
+  readonly copyText?: CopyText;
 }
 
 /** Buckets of the project beside the files of the selected one. */
-export function FilesPage({ client, saveFile = saveWithLink }: FilesPageProps) {
+export function FilesPage({
+  client,
+  apiURL = null,
+  saveFile = saveWithLink,
+  copyText,
+}: FilesPageProps) {
   const [buckets, setBuckets] = useState<Bucket[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,234 +146,18 @@ export function FilesPage({ client, saveFile = saveWithLink }: FilesPageProps) {
               bucket={selected}
               onSave={(settings) => updateBucket(selected.id, settings)}
             />
-            <BucketFiles key={selected.id} client={client} bucket={selected} saveFile={saveFile} />
+            <BucketFiles
+              key={selected.id}
+              client={client}
+              bucket={selected}
+              apiURL={apiURL}
+              saveFile={saveFile}
+              copyText={copyText}
+            />
           </>
         )}
       </div>
     </div>
-  );
-}
-
-interface BucketFilesProps {
-  readonly client: ApiClient;
-  readonly bucket: Bucket;
-  readonly saveFile: (contents: Blob, name: string) => void;
-}
-
-/** Files of one bucket, searched, sorted, a page at a time, with upload, download and delete. */
-function BucketFiles({ client, bucket, saveFile }: BucketFilesProps) {
-  const [query, setQuery] = useState(firstFiles);
-  const { shown, next, error, loading, reload } = useFiles(client, bucket.id, query);
-  const [folder, setFolder] = useState('');
-  /** Why the last upload, download or deletion failed. */
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-
-  /** Shows other files: a deletion waiting for its confirmation does not follow. */
-  function show(changes: Partial<FileQuery>) {
-    // Another list starts at its first page, unless changes say which page.
-    setQuery({ ...query, starts: [], ...changes });
-    setPendingDelete(null);
-    setActionError(null);
-  }
-
-  function sortBy({ sort, direction }: ObjectOrder) {
-    show({ sort, direction });
-  }
-
-  async function upload(selection: FileList | null) {
-    const file = selection?.[0];
-    if (file === undefined) {
-      return;
-    }
-    setActionError(null);
-    const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
-    try {
-      await client.uploadObject(
-        bucket.id,
-        cleanFolder === '' ? file.name : `${cleanFolder}/${file.name}`,
-        file,
-      );
-      reload();
-    } catch (caught) {
-      setActionError(errorMessage(caught));
-    }
-  }
-
-  async function download(file: StoredObject) {
-    setActionError(null);
-    try {
-      saveFile(
-        await client.downloadObject(bucket.id, file.name),
-        file.name.split('/').pop() ?? file.name,
-      );
-    } catch (caught) {
-      setActionError(errorMessage(caught));
-    }
-  }
-
-  async function confirmDelete(file: StoredObject) {
-    setActionError(null);
-    try {
-      await client.deleteObject(bucket.id, file.name);
-      // Another file may be waiting for its confirmation by now.
-      setPendingDelete((pending) => (pending === file.name ? null : pending));
-      reload();
-    } catch (caught) {
-      setActionError(errorMessage(caught));
-    }
-  }
-
-  return (
-    <section aria-label={`Bucket ${bucket.id}`}>
-      <header className="table-header">
-        <h2>{bucket.id}</h2>
-        {bucket.public && (
-          <p className="warning">Public bucket: anyone can read its files without a key.</p>
-        )}
-        <label>
-          Filter by name prefix{' '}
-          <input
-            type="search"
-            value={query.prefix}
-            onChange={(event) => {
-              show({ prefix: event.target.value });
-            }}
-          />
-        </label>
-        <label>
-          Search in names{' '}
-          <input
-            type="search"
-            value={query.search}
-            title="Finds the text after the name prefix, whatever its case"
-            onChange={(event) => {
-              show({ search: event.target.value });
-            }}
-          />
-        </label>
-        <label>
-          Upload folder{' '}
-          <input
-            value={folder}
-            placeholder="photos/2026"
-            onChange={(event) => {
-              setFolder(event.target.value);
-            }}
-          />
-        </label>
-        <label>
-          Upload a file{' '}
-          <input
-            type="file"
-            // The browser offers the accepted types first; the storage service still checks.
-            accept={bucket.allowed_mime_types?.join(',')}
-            onChange={(event) => {
-              void upload(event.target.files);
-              event.target.value = '';
-            }}
-          />
-        </label>
-      </header>
-
-      {actionError !== null && <p role="alert">{actionError}</p>}
-      {error !== null && <p role="alert">{error}</p>}
-
-      {shown === null ? (
-        loading && <p>Loading files…</p>
-      ) : (
-        <>
-          <div className="grid" aria-busy={loading}>
-            <table>
-              <thead>
-                <tr>
-                  <FileSortHeader by="name" order={query} onSort={sortBy}>
-                    Name
-                  </FileSortHeader>
-                  <FileSortHeader by="size" order={query} onSort={sortBy}>
-                    Size
-                  </FileSortHeader>
-                  <th scope="col">Type</th>
-                  <FileSortHeader by="updated_at" order={query} onSort={sortBy}>
-                    Modified
-                  </FileSortHeader>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.objects.map((file) => (
-                  <tr key={file.name}>
-                    <td>{file.name}</td>
-                    <td>{formatSize(file.size)}</td>
-                    <td>{file.content_type}</td>
-                    <td>{new Date(file.updated_at).toLocaleString('en-US')}</td>
-                    <td className="actions">
-                      <button type="button" onClick={() => void download(file)}>
-                        Download
-                      </button>
-                      {pendingDelete === file.name ? (
-                        <>
-                          <button
-                            type="button"
-                            className="danger"
-                            onClick={() => void confirmDelete(file)}
-                          >
-                            Confirm deletion
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPendingDelete(null);
-                            }}
-                          >
-                            Keep
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPendingDelete(file.name);
-                          }}
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {shown.objects.length === 0 && !loading && error === null && (
-            <p>{query.prefix + query.search === '' ? 'No files.' : 'No matching files.'}</p>
-          )}
-          <nav className="pages" aria-label="File pages">
-            <button
-              type="button"
-              disabled={query.starts.length === 0 || loading}
-              onClick={() => {
-                show({ starts: query.starts.slice(0, -1) });
-              }}
-            >
-              Previous
-            </button>
-            <span>{loading ? 'Loading…' : `Page ${String(query.starts.length + 1)}`}</span>
-            <button
-              type="button"
-              disabled={next === null}
-              onClick={() => {
-                if (next !== null) {
-                  show({ starts: [...query.starts, next] });
-                }
-              }}
-            >
-              Next
-            </button>
-          </nav>
-        </>
-      )}
-    </section>
   );
 }
 

@@ -102,5 +102,7 @@ func TestTheAPIIsServedUnderItsPrefixAndThePageOnlyCallsItsOwnServer(t *testing.
 	}
 	if policy := get(t, handler, "/").Header().Get("Content-Security-Policy"); !strings.Contains(policy, "connect-src 'self';") {
 		t.Errorf("Content-Security-Policy %q, want connect-src 'self'", policy)
+	} else if !strings.Contains(policy, "frame-src blob:;") {
+		t.Errorf("Content-Security-Policy %q, want frames of the page's own contents only", policy)
 	}
 }

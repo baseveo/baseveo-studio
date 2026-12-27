@@ -17,6 +17,7 @@ import {
   queryResponseSchema,
   rowsSchema,
   schemasResponseSchema,
+  signedURLSchema,
   storedObjectSchema,
   tablesResponseSchema,
   userSchema,
@@ -191,8 +192,25 @@ export interface ApiClient {
   updateBucket(id: string, settings: BucketSettings): Promise<Bucket>;
   deleteBucket(id: string): Promise<void>;
   listObjects(bucket: string, search: ObjectSearch, signal?: AbortSignal): Promise<ObjectPage>;
-  /** Uploads a file; an existing file of the same name is not replaced. */
-  uploadObject(bucket: string, name: string, file: Blob): Promise<StoredObject>;
+  /** Uploads a file; an existing file of the same name is only replaced with upsert. */
+  uploadObject(
+    bucket: string,
+    name: string,
+    file: Blob,
+    options?: {
+      readonly upsert?: boolean;
+      /** Receives the part sent, from 0 to 1, when the host's transport can tell. */
+      readonly onProgress?: (sent: number) => void;
+    },
+  ): Promise<StoredObject>;
+  getObjectInfo(bucket: string, name: string): Promise<StoredObject>;
+  /** Moves a file inside its bucket; a file that is there already is never replaced. */
+  moveObject(bucket: string, from: string, to: string): Promise<StoredObject>;
+  copyObject(bucket: string, from: string, to: string): Promise<StoredObject>;
+  /** Creates an address that reads the file without a key; relative to /storage/v1. */
+  signObject(bucket: string, name: string, expiresIn: number): Promise<string>;
+  /** Deletes up to 1000 files, and returns those that were there. */
+  deleteObjects(bucket: string, names: readonly string[]): Promise<StoredObject[]>;
   downloadObject(bucket: string, name: string): Promise<Blob>;
   deleteObject(bucket: string, name: string): Promise<void>;
   /** Edge functions: see functions.ts. */
@@ -227,6 +245,8 @@ export interface SendOptions {
   readonly payload?: Payload | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly headers?: Readonly<Record<string, string>>;
+  /** For a file: receives the part sent, when the transport can tell. */
+  readonly onProgress?: ((sent: number) => void) | undefined;
 }
 
 /** Creates a client that sends its requests through transport. */
@@ -238,7 +258,7 @@ export function createApiClient(transport: Transport): ApiClient {
   async function exchange(
     method: string,
     path: string,
-    { payload, signal, headers: added }: SendOptions = {},
+    { payload, signal, headers: added, onProgress }: SendOptions = {},
   ): Promise<Response> {
     const headers: Record<string, string> = { ...added, ...transport.headers() };
     let body: string | Blob | null = null;
@@ -251,12 +271,21 @@ export function createApiClient(transport: Transport): ApiClient {
       body = payload.file;
     }
 
+    const credentials =
+      transport.credentials === undefined ? {} : { credentials: transport.credentials };
     try {
+      if (transport.upload !== undefined && onProgress !== undefined && body instanceof Blob) {
+        return await transport.upload(
+          `${baseURL}${path}`,
+          { method, headers, body, ...credentials },
+          onProgress,
+        );
+      }
       return await fetchFunction(`${baseURL}${path}`, {
         method,
         headers,
         body,
-        ...(transport.credentials === undefined ? {} : { credentials: transport.credentials }),
+        ...credentials,
         ...(signal === undefined ? {} : { signal }),
       });
     } catch {
@@ -461,10 +490,44 @@ export function createApiClient(transport: Transport): ApiClient {
         signal,
       );
     },
-    async uploadObject(bucket, name, file) {
+    async uploadObject(bucket, name, file, { upsert = false, onProgress } = {}) {
       return parseAnswer(
-        await send('POST', objectPath(bucket, name), { payload: { file } }),
+        await send('POST', objectPath(bucket, name), {
+          payload: { file },
+          ...(upsert ? { headers: { 'X-Upsert': 'true' } } : {}),
+          onProgress,
+        }),
         storedObjectSchema,
+      );
+    },
+    getObjectInfo(bucket, name) {
+      return call(
+        'GET',
+        `/storage/v1/info/${encodeURIComponent(bucket)}/${encodeObjectName(name)}`,
+        storedObjectSchema,
+      );
+    },
+    moveObject(bucket, from, to) {
+      return call('POST', '/storage/v1/move', storedObjectSchema, { bucket, from, to });
+    },
+    copyObject(bucket, from, to) {
+      return call('POST', '/storage/v1/copy', storedObjectSchema, { bucket, from, to });
+    },
+    async signObject(bucket, name, expiresIn) {
+      const answer = await call(
+        'POST',
+        `/storage/v1/sign/${encodeURIComponent(bucket)}/${encodeObjectName(name)}`,
+        signedURLSchema,
+        { expires_in: expiresIn },
+      );
+      return answer.signed_url;
+    },
+    deleteObjects(bucket, names) {
+      return call(
+        'DELETE',
+        `/storage/v1/object/${encodeURIComponent(bucket)}`,
+        z.array(storedObjectSchema),
+        { names },
       );
     },
     async downloadObject(bucket, name) {
@@ -499,7 +562,7 @@ function totalOf(contentRange: string | null): number | null {
 }
 
 /** Escapes each part of a file name but keeps its slashes, which the storage path expects. */
-function encodeObjectName(name: string): string {
+export function encodeObjectName(name: string): string {
   return name.split('/').map(encodeURIComponent).join('/');
 }
 
