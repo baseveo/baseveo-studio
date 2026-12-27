@@ -6,3 +6,5 @@ coverage
 .env
 .env.*
 dist-package
+e2e
+e2e-results

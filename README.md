@@ -159,6 +159,19 @@ pnpm check
 
 Runs Prettier, ESLint, the type check, Vitest, the Vite build of the image, then the build of the package.
 
+```bash
+pnpm test:browser
+```
+
+Uses Studio in a browser as its administrator would (`e2e/studio.ts`): open a table, add and change a row, meet a refusal of the database, reload, run a query, read a policy, upload, download and delete a file. Each result is checked in the API, and any other error in the browser fails the suite. It starts a disposable project with the installed [Baseveo CLI](https://baseveo.com/docs/guides/getting-started/install-the-cli/), with the published images of its version, runs twice from a clean fixture, then deletes the project. It needs Docker, Google Chrome (or another Chromium, named in `CHROME_PATH`) and the loopback ports 54400 to 54402. To test this checkout instead of the published Studio:
+
+```bash
+docker build --tag baseveo-studio:check .
+pnpm test:browser --studio baseveo-studio:check
+```
+
+`e2e-results/` then holds the versions and images used and a report of each round, without a key, a token or a screenshot. The `browser` workflow does the same on pull requests, with the latest release of Baseveo and the Studio of the pull request; run by hand with a version, it tests only published images.
+
 The image's server (`server/`, Go, standard library only) serves the built files with a strict Content Security Policy, answers `index.html` at every screen address, never lists folders, answers 404 for a missing file, and forwards `/api/` as above:
 
 ```bash

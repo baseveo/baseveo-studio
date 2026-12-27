@@ -8,6 +8,7 @@ Its project screens are also those of the cloud console: this repository publish
 
 - `pnpm dev`: development server
 - `pnpm check`: format, lint, type check, tests, the image's build and the package's build (`pnpm build:package`, into `dist-package/`), to run before handing in a change
+- `pnpm test:browser` (`e2e/`, `.github/workflows/browser.yml`): Studio used in a browser on a disposable stack of published images, see the README. It knows Studio only by what is on screen; a change of a label it uses is made there too
 - End-to-end (`.github/workflows/e2e.yml`): pull requests and manual runs use the shared source stack workflow pinned in this repository.
 - CI (`.github/workflows/check.yml`, on every push to `main` and every pull request): `pnpm check`, `go vet` and `go test` of `server/`, and a build of the image that is then started and asked for `/` and `/healthz`
 - Release (`.github/workflows/release.yml`, on a `vX.Y.Z` tag, the same as the services'): builds the image for amd64 and arm64 and pushes it to `ghcr.io/baseveo/baseveo-studio`, and publishes `@baseveo/studio` at the same version on the organization's GitHub Packages npm registry

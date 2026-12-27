@@ -1,0 +1,71 @@
+# Uses Studio in a browser on a disposable stack started from a published Baseveo release: on a
+# pull request, with the Studio it proposes; by hand, with the Studio of that release.
+name: browser
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Baseveo version to test, such as v1.0.0-rc.1 (empty for the latest release)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.33.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # The CLI's releases and the images are public: no token but this workflow's own.
+      - name: Download the CLI and check it against SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            VERSION=$(gh release view --repo Baseveo/baseveo-cli --json tagName --jq .tagName)
+          fi
+          mkdir -p "$RUNNER_TEMP/cli"
+          cd "$RUNNER_TEMP/cli"
+          gh release download "$VERSION" --repo Baseveo/baseveo-cli \
+            --pattern "baseveo_${VERSION}_linux_amd64" --pattern SHA256SUMS
+          sha256sum --check --ignore-missing --strict SHA256SUMS
+          mv "baseveo_${VERSION}_linux_amd64" baseveo
+          chmod +x baseveo
+          echo "BASEVEO_CLI=$RUNNER_TEMP/cli/baseveo" >> "$GITHUB_ENV"
+
+      - name: Test the Studio of the pull request
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          docker build --tag baseveo-studio:check .
+          pnpm test:browser --studio baseveo-studio:check
+      - name: Test the published Studio
+        if: ${{ github.event_name != 'pull_request' }}
+        run: pnpm test:browser
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: browser
+          path: e2e-results
+          if-no-files-found: ignore
+          retention-days: 30
