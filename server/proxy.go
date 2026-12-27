@@ -19,9 +19,9 @@ import (
 var forwardedPrefixes = []string{"/meta/v1/", "/rest/v1/", "/auth/v1/admin/", "/storage/v1/", functionsPrefix}
 
 // exactForwarded are the routes of the auth service that Studio calls one by one: an
-// invitation, a sign-in link and a password reset. The rest of /auth/v1 signs people in, which
-// Studio's key has no business doing.
-var exactForwarded = []string{"POST /auth/v1/invite", "POST /auth/v1/otp", "POST /auth/v1/recover"}
+// invitation, a sign-in link, a password reset, and which providers people sign in with. The
+// rest of /auth/v1 signs people in, which Studio's key has no business doing.
+var exactForwarded = []string{"POST /auth/v1/invite", "POST /auth/v1/otp", "POST /auth/v1/recover", "GET /auth/v1/settings"}
 
 // functionsPrefix holds the administration of edge functions, and the functions themselves, which
 // Studio calls to try them.

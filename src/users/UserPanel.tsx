@@ -193,6 +193,25 @@ export function UserPanel({ client, user, onClose, onChange, copyText }: UserPan
       </fieldset>
 
       <fieldset>
+        <legend>Sign-in providers</legend>
+        {user.identities.length === 0 ? (
+          <p>None.</p>
+        ) : (
+          <ul>
+            {user.identities.map((identity, index) => (
+              // A provider can be there twice, with two of its accounts.
+              <li key={index}>
+                {identity.provider}{' '}
+                <small className="muted">
+                  since {moment(identity.created_at)}, last used {moment(identity.last_sign_in_at)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </fieldset>
+
+      <fieldset>
         <legend>Second factors</legend>
         {user.factors.length === 0 && <p>None.</p>}
         {user.factors.map((factor) => {
