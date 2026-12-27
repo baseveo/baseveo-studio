@@ -119,6 +119,20 @@ export function UsersPage({ client, copyText }: UsersPageProps) {
     return null;
   }
 
+  /** Opens the panel on the account as the list has it, then as it is now. */
+  function open(user: User) {
+    setSelected(user);
+    client.getUser(user.id).then(
+      (fresh) => {
+        // Unless another account, or a change made in the panel, came first.
+        setSelected((shown) => (shown === user ? fresh : shown));
+      },
+      () => {
+        // The panel works on what the list has: its actions say what is wrong.
+      },
+    );
+  }
+
   const closePanel = useCallback(() => {
     setSelected(null);
   }, []);
@@ -255,7 +269,7 @@ export function UsersPage({ client, copyText }: UsersPageProps) {
                         type="button"
                         className="link"
                         onClick={() => {
-                          setSelected(user);
+                          open(user);
                         }}
                       >
                         {userName(user)}
