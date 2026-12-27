@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import {
   apiDescriptionSchema,
+  authSettingsSchema,
   bucketSchema,
   errorBodySchema,
   objectPageSchema,
@@ -105,7 +106,24 @@ export interface UserSearch {
   readonly email: string;
   /** Keeps only anonymous users when true, only the others when false; null keeps all. */
   readonly anonymous: boolean | null;
+  /** Keeps only the users banned now when true, only the others when false; null keeps all. */
+  readonly banned: boolean | null;
+  /** An OAuth provider, or email for the users who have none; empty keeps all. */
+  readonly provider: string;
+  readonly order: UserOrder;
 }
+
+/** What the auth service sorts users by. */
+export type UserSort = 'created_at' | 'last_sign_in_at' | 'email';
+
+/** The order of a list of users. */
+export interface UserOrder {
+  readonly sort: UserSort;
+  readonly direction: 'asc' | 'desc';
+}
+
+/** The order of a list that nobody has sorted: newest first. */
+export const defaultUserOrder: UserOrder = { sort: 'created_at', direction: 'desc' };
 
 /** What an administrator changes about a user; an absent field stays as it is. */
 export interface UserUpdate {
@@ -152,7 +170,10 @@ export interface ApiClient {
   readRows(table: string, page: RowPage, signal?: AbortSignal): Promise<RowsRead>;
   /** The rest service's own description of its tables and functions, as of now. */
   describeApi(): Promise<ApiDescription>;
-  listUsers(search: UserSearch): Promise<UsersPage>;
+  /** Without a value for a filter, it keeps every user. */
+  listUsers(search: Pick<UserSearch, 'page' | 'perPage'> & Partial<UserSearch>): Promise<UsersPage>;
+  /** The OAuth providers that the auth service is configured with. */
+  listAuthProviders(): Promise<readonly string[]>;
   createUser(email: string, password: string): Promise<User>;
   /** Deletes the user, or keeps their row without their address when soft. */
   deleteUser(id: string, options?: { readonly soft: boolean }): Promise<void>;
@@ -351,16 +372,28 @@ export function createApiClient(transport: Transport): ApiClient {
       // Without a final slash: Studio's server refuses a path that is not in its clean form.
       return call('GET', '/rest/v1', apiDescriptionSchema);
     },
-    listUsers(search) {
+    async listAuthProviders() {
+      return (await call('GET', '/auth/v1/settings', authSettingsSchema)).providers;
+    },
+    listUsers({
+      page,
+      perPage,
+      email = '',
+      anonymous = null,
+      banned = null,
+      provider = '',
+      order = defaultUserOrder,
+    }) {
       const parameters = new URLSearchParams({
-        page: String(search.page),
-        per_page: String(search.perPage),
+        page: String(page),
+        per_page: String(perPage),
+        sort: order.sort,
+        order: order.direction,
       });
-      if (search.email !== '') {
-        parameters.set('email', search.email);
-      }
-      if (search.anonymous !== null) {
-        parameters.set('anonymous', String(search.anonymous));
+      for (const [name, value] of Object.entries({ email, anonymous, banned, provider })) {
+        if (value !== null && value !== '') {
+          parameters.set(name, String(value));
+        }
       }
       return call('GET', `/auth/v1/admin/users?${parameters.toString()}`, usersResponseSchema);
     },

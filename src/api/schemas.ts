@@ -185,7 +185,14 @@ export const userSchema = z.looseObject({
       }),
     )
     .default([]),
+  /** Accounts at OAuth providers. The service never says who the user is there. */
+  identities: z
+    .array(z.object({ provider: z.string(), created_at: z.string(), last_sign_in_at: z.string() }))
+    .default([]),
 });
+
+/** What Studio reads of GET /auth/v1/settings: the configured OAuth providers. */
+export const authSettingsSchema = z.object({ providers: z.array(z.string()) });
 
 /** Body of GET /auth/v1/admin/users. */
 export const usersResponseSchema = z.object({ users: z.array(userSchema), total: z.number() });

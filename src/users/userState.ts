@@ -14,6 +14,14 @@ export function userName(user: User): string {
   return user.email ?? `Anonymous user ${user.id}`;
 }
 
+/** What the user signs in with: their providers, once each, or email. */
+export function signInMethods(user: User): string {
+  if (user.identities.length > 0) {
+    return [...new Set(user.identities.map((identity) => identity.provider))].join(', ');
+  }
+  return user.is_anonymous ? '—' : 'email';
+}
+
 /** A moment, for a reader, or dash when there is none. */
 export function moment(value: string | null): string {
   return value === null ? '—' : new Date(value).toLocaleString('en-US');

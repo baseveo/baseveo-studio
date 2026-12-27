@@ -10,6 +10,7 @@ const bob = { id: 'user-2', email: 'bob@example.com', created_at: '2026-12-05T11
 async function showUsers(routes: Parameters<typeof fakeFetch>[0]) {
   const fake = fakeFetch({
     'GET /auth/v1/admin/users': { body: { users: [alice, bob], total: 2 } },
+    'GET /auth/v1/settings': { body: { providers: ['github', 'keycloak'] } },
     ...routes,
   });
   render(<UsersPage client={testClient(fake.fetch)} />);
@@ -108,6 +109,108 @@ describe('UsersPage', () => {
     await waitFor(() => {
       expect(fake.calls.at(-1)?.url.searchParams.has('anonymous')).toBe(false);
     });
+  });
+
+  it('combines the filters, and starts again from the first page', async () => {
+    const fake = await showUsers({
+      'GET /auth/v1/admin/users': { body: { users: [alice, bob], total: 120 } },
+    });
+    const sent = () => Object.fromEntries(fake.calls.at(-1)?.url.searchParams ?? []);
+    const defaults = { page: '1', per_page: '50', sort: 'created_at', order: 'desc' };
+    await screen.findByRole('option', { name: 'keycloak' });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => {
+      expect(sent()).toEqual({ ...defaults, page: '2' });
+    });
+
+    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'github' } });
+    fireEvent.change(screen.getByLabelText('Ban'), { target: { value: 'false' } });
+    fireEvent.change(screen.getByLabelText(/Search by email/), { target: { value: 'ali' } });
+    fireEvent.click(screen.getByRole('button', { name: /Last sign-in/ }));
+    await waitFor(() => {
+      expect(sent()).toEqual({
+        ...defaults,
+        email: 'ali',
+        provider: 'github',
+        banned: 'false',
+        sort: 'last_sign_in_at',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(sent()).toEqual({ ...defaults, sort: 'last_sign_in_at' });
+    });
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    expect(screen.getByLabelText('Provider')).toHaveProperty('value', '');
+  });
+
+  it('sorts the other way at the second click', async () => {
+    const fake = await showUsers({});
+    const email = screen.getByRole('columnheader', { name: 'User' });
+    expect(screen.getByRole('columnheader', { name: 'Created' }).getAttribute('aria-sort')).toBe(
+      'descending',
+    );
+
+    fireEvent.click(within(email).getByRole('button'));
+    expect(email.getAttribute('aria-sort')).toBe('ascending');
+    fireEvent.click(within(email).getByRole('button'));
+    expect(email.getAttribute('aria-sort')).toBe('descending');
+
+    await waitFor(() => {
+      expect(fake.calls.at(-1)?.url.searchParams.get('order')).toBe('desc');
+    });
+    expect(fake.calls.at(-1)?.url.searchParams.get('sort')).toBe('email');
+  });
+
+  it('shows no result, then why a filter is refused, and works without the providers', async () => {
+    await showUsers({
+      'GET /auth/v1/settings': { status: 500, body: { error: 'internal', message: 'no' } },
+      'GET /auth/v1/admin/users': [
+        { body: { users: [alice, bob], total: 2 } },
+        { body: { users: [], total: 0 } },
+        { body: { users: [], total: 0 } },
+        {
+          status: 400,
+          body: { error: 'unsupported_provider', message: 'provider must be configured' },
+        },
+      ],
+    });
+
+    fireEvent.change(screen.getByLabelText('Ban'), { target: { value: 'true' } });
+    await screen.findByText('No user passes these filters.');
+    // A filter put back to what it was filters nothing.
+    fireEvent.change(screen.getByLabelText('Ban'), { target: { value: 'null' } });
+    expect(screen.queryByText('No user passes these filters.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'email' } });
+    expect((await screen.findByRole('alert')).textContent).toContain('provider must be configured');
+  });
+
+  it('shows what each user signs in with, or that they never did', async () => {
+    const at = alice.created_at;
+    const identity = (provider: string) => ({ provider, created_at: at, last_sign_in_at: at });
+    await showUsers({
+      'GET /auth/v1/admin/users': {
+        body: {
+          users: [
+            { ...alice, identities: [identity('github'), identity('google'), identity('github')] },
+            bob,
+          ],
+          total: 2,
+        },
+      },
+    });
+
+    const cells = (name: RegExp) =>
+      within(screen.getByRole('row', { name }))
+        .getAllByRole('cell')
+        .slice(2, 4)
+        .map((cell) => cell.textContent);
+    expect(cells(/alice/)).toEqual(['—', 'github, google']);
+    expect(cells(/bob/)).toEqual(['—', 'email']);
+    fireEvent.click(screen.getByRole('button', { name: 'alice@example.com' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('keeps the list of the last search when an older answer arrives late', async () => {

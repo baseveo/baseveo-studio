@@ -97,6 +97,8 @@ func TestForwardsTheAuthRoutesOfUserAdministrationAlone(t *testing.T) {
 		{http.MethodPost, "/auth/v1/invite", http.StatusOK},
 		{http.MethodPost, "/auth/v1/otp", http.StatusOK},
 		{http.MethodPost, "/auth/v1/recover", http.StatusOK},
+		{http.MethodGet, "/auth/v1/settings", http.StatusOK},
+		{http.MethodPost, "/auth/v1/settings", http.StatusNotFound},
 		{http.MethodGet, "/auth/v1/invite", http.StatusNotFound},
 		{http.MethodPost, "/auth/v1/invite/more", http.StatusNotFound},
 		{http.MethodPost, "/auth/v1/otps", http.StatusNotFound},
