@@ -1,6 +1,15 @@
-import { Table2, SquareTerminal, Network, Users, ShieldCheck, Zap, HardDrive } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import {
+  House,
+  Table2,
+  SquareTerminal,
+  Network,
+  Users,
+  ShieldCheck,
+  Zap,
+  HardDrive,
+} from 'lucide-react';
 
+import { followInside } from '../routing/followInside';
 import type { StudioLocation } from '../routing/location';
 import type { Route } from '../routing/routes';
 
@@ -14,6 +23,7 @@ export interface HostLink {
 
 /** The screens Studio owns, grouped by domain. */
 const symbols = {
+  home: House,
   tables: Table2,
   sql: SquareTerminal,
   schema: Network,
@@ -23,6 +33,7 @@ const symbols = {
   files: HardDrive,
 };
 const sections = [
+  { label: 'Overview', entries: [{ screen: 'home', label: 'Home', path: '/' }] },
   {
     label: 'Database',
     entries: [
@@ -53,19 +64,6 @@ interface SidebarProps {
   readonly location: StudioLocation;
   /** The host's links, shown last under "Project". */
   readonly hostLinks: readonly HostLink[];
-}
-
-/** Moves within Studio without reloading the page, unless the user asked for a new tab. */
-function followInside(
-  event: MouseEvent<HTMLAnchorElement>,
-  location: StudioLocation,
-  path: string,
-) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-    return;
-  }
-  event.preventDefault();
-  location.navigate(path);
 }
 
 /** The project's sidebar: Studio's screens, then the host's links. */

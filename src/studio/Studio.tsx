@@ -4,6 +4,8 @@ import { createApiClient } from '../api/client';
 import type { Transport } from '../api/transport';
 import { FilesPage } from '../files/FilesPage';
 import { FunctionsPage } from '../functions/FunctionsPage';
+import { unknownConnection, type ProjectConnection } from '../home/connection';
+import { HomePage } from '../home/HomePage';
 import { PoliciesPage } from '../policies/PoliciesPage';
 import type { StudioLocation } from '../routing/location';
 import { parseRoute, routePath } from '../routing/routes';
@@ -30,6 +32,8 @@ export interface StudioProps {
   readonly transport: Transport;
   /** The schema the rest service exposes; Studio edits rows of this schema only. */
   readonly schema: string;
+  /** How an application reaches the project, for the home screen; not configured by default. */
+  readonly connection?: ProjectConnection;
   /** The current path, with its query, and how to move, from the host's URL. */
   readonly location: StudioLocation;
   /** The host's top bar: project name and actions, or the organization and project switcher. */
@@ -39,13 +43,25 @@ export interface StudioProps {
 }
 
 /** The project screens of Studio, with their sidebar, inside the host's top bar. */
-export function Studio({ transport, schema, location, topBar, hostLinks = [] }: StudioProps) {
+export function Studio({
+  transport,
+  schema,
+  connection = unknownConnection,
+  location,
+  topBar,
+  hostLinks = [],
+}: StudioProps) {
   const client = useMemo(() => createApiClient(transport), [transport]);
   const guarded = useGuardedLocation(location);
   const route = parseRoute(guarded.path);
 
   let screen: ReactNode;
   switch (route.screen) {
+    case 'home':
+      screen = (
+        <HomePage client={client} schema={schema} connection={connection} location={location} />
+      );
+      break;
     case 'tables':
       screen =
         route.schema !== null && route.schema !== schema ? (

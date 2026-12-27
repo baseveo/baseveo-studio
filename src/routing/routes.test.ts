@@ -1,8 +1,18 @@
 import { parseRoute, routePath } from './routes';
 
 describe('parseRoute', () => {
-  it('opens the table editor on an empty path', () => {
-    expect(parseRoute('/')).toEqual({ screen: 'tables', schema: null, table: null, query: '' });
+  it('opens the home screen on an empty path', () => {
+    expect(parseRoute('/')).toEqual({ screen: 'home' });
+    expect(routePath({ screen: 'home' })).toBe('/');
+  });
+
+  it('opens the table editor without a table', () => {
+    expect(parseRoute('/tables')).toEqual({
+      screen: 'tables',
+      schema: null,
+      table: null,
+      query: '',
+    });
   });
 
   it('reads the schema and table of a table address, escapes included', () => {

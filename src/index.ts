@@ -5,6 +5,7 @@
  * @module
  */
 export { Studio, type StudioProps } from './studio/Studio';
+export type { ProjectConnection } from './home/connection';
 export type { HostLink } from './studio/Sidebar';
 export { sameOriginTransport, type Transport } from './api/transport';
 export { absolutePath, relativePath, type StudioLocation } from './routing/location';

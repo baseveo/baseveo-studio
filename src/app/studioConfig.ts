@@ -4,7 +4,15 @@
  */
 import { z } from 'zod';
 
-const configSchema = z.object({ schema: z.string().min(1) });
+const configSchema = z.object({
+  schema: z.string().min(1),
+  // The server of an older image, which pnpm dev may call, does not send these.
+  apiURL: z.string().nullable().default(null),
+  anonKey: z.string().nullable().default(null),
+  database: z
+    .object({ host: z.string().nullable(), port: z.number().nullable() })
+    .default({ host: null, port: null }),
+});
 
 /** What the image's server tells the page. */
 export type StudioConfig = z.infer<typeof configSchema>;

@@ -162,6 +162,36 @@ func TestGivesStudioTheExposedSchema(t *testing.T) {
 	}
 }
 
+func TestTellsHowToConnectAnApplicationWithoutTheServiceRoleKey(t *testing.T) {
+	variables := map[string]string{
+		"STUDIO_API_URL": "http://gateway:8000", "SERVICE_ROLE_KEY": "the-service-role-key",
+		"STUDIO_PUBLIC_API_URL": "https://api.example.com/", "ANON_KEY": "the-anon-key",
+		"STUDIO_DATABASE_HOST": "127.0.0.1", "STUDIO_DATABASE_PORT": "54401",
+	}
+	settings, err := readAPISettings(func(key string) string { return variables[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := send(t, newAPIHandler(settings), http.MethodGet, "/api/config", nil).Body.String()
+
+	want := `{"schema":"public","apiURL":"https://api.example.com","anonKey":"the-anon-key","database":{"host":"127.0.0.1","port":54401}}`
+	if strings.TrimSpace(body) != want {
+		t.Errorf("config %s, want %s", body, want)
+	}
+}
+
+func TestTellsWhichValuesAreNotConfigured(t *testing.T) {
+	target, _ := fakeGateway(t)
+
+	body := send(t, newAPIHandler(testSettings(target)), http.MethodGet, "/api/config", nil).Body.String()
+
+	want := `{"schema":"shop","apiURL":null,"anonKey":null,"database":{"host":null,"port":null}}`
+	if strings.TrimSpace(body) != want {
+		t.Errorf("config %s, want %s", body, want)
+	}
+}
+
 func TestReportsAGatewayItCannotReach(t *testing.T) {
 	target, err := url.Parse("http://127.0.0.1:1")
 	if err != nil {
@@ -175,13 +205,16 @@ func TestReportsAGatewayItCannotReach(t *testing.T) {
 	}
 }
 
-func TestRequiresTheGatewayAndTheKey(t *testing.T) {
+func TestRefusesMissingOrUnsafeSettings(t *testing.T) {
 	cases := map[string]map[string]string{
-		"no key":         {"STUDIO_API_URL": "http://gateway:8000"},
-		"no gateway":     {"SERVICE_ROLE_KEY": "key"},
-		"relative URL":   {"STUDIO_API_URL": "gateway:8000", "SERVICE_ROLE_KEY": "key"},
-		"another scheme": {"STUDIO_API_URL": "ftp://gateway", "SERVICE_ROLE_KEY": "key"},
-		"example key":    {"STUDIO_API_URL": "http://gateway:8000", "SERVICE_ROLE_KEY": "Change-Me-to-a-secret-key-of-at-least-32-bytes"},
+		"no key":              {"STUDIO_API_URL": "http://gateway:8000"},
+		"no gateway":          {"SERVICE_ROLE_KEY": "key"},
+		"relative URL":        {"STUDIO_API_URL": "gateway:8000", "SERVICE_ROLE_KEY": "key"},
+		"another scheme":      {"STUDIO_API_URL": "ftp://gateway", "SERVICE_ROLE_KEY": "key"},
+		"relative public URL": {"STUDIO_API_URL": "http://gateway:8000", "SERVICE_ROLE_KEY": "key", "STUDIO_PUBLIC_API_URL": "api.example.com"},
+		"database port":       {"STUDIO_API_URL": "http://gateway:8000", "SERVICE_ROLE_KEY": "key", "STUDIO_DATABASE_PORT": "0"},
+		"same keys":           {"STUDIO_API_URL": "http://gateway:8000", "SERVICE_ROLE_KEY": "key", "ANON_KEY": "key"},
+		"example key":         {"STUDIO_API_URL": "http://gateway:8000", "SERVICE_ROLE_KEY": "Change-Me-to-a-secret-key-of-at-least-32-bytes"},
 	}
 	for name, variables := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -1,6 +1,6 @@
 # baseveo-studio
 
-Baseveo's web dashboard. Today: table editor (filter, sort, add, edit, delete, export, import rows; create and change tables), SQL editor (completion, tabs, saved scripts, templates, format, query plans, charts and exports of results, cancel, history), schema view (tables, primary keys and the references between them), users (search, create, delete), access policies (row level security per table, policies created from templates, edited or deleted, with the SQL shown before it runs and copied for a migration) edge functions (code, versions, secrets, logs, try a call) and files (buckets with their visibility, size limit and allowed types; search, sort, upload, download, delete). Coming: logs.
+Baseveo's web dashboard. Today: home (API URL, `anon` key and first request of an application), table editor (filter, sort, add, edit, delete, export, import rows; create and change tables), SQL editor (completion, tabs, saved scripts, templates, format, query plans, charts and exports of results, cancel, history), schema view (tables, primary keys and the references between them), users (search, create, delete), access policies (row level security per table, policies created from templates, edited or deleted, with the SQL shown before it runs and copied for a migration) edge functions (code, versions, secrets, logs, try a call) and files (buckets with their visibility, size limit and allowed types; search, sort, upload, download, delete). Coming: logs.
 
 The same screens will be those of the Baseveo Cloud console: this repository also publishes them as the `@baseveo/studio` package, which the console mounts. Self-hosters use the image below.
 
@@ -13,13 +13,16 @@ Studio is reached as Supabase Studio is: its image serves the pages and, under `
 
 Each Baseveo version publishes the image, `ghcr.io/baseveo/baseveo-studio:vX.Y.Z`, next to the services' images. Its settings:
 
-| Variable               | Role                                                                                                                  |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `STUDIO_API_URL`       | the gateway, as Studio's server reaches it, such as `http://gateway:8000`; required                                   |
-| `SERVICE_ROLE_KEY`     | the key Studio's server calls the gateway with; required, and refused when it contains `change-me` (an example value) |
-| `STUDIO_SCHEMA`        | the schema the API exposes, which Studio edits; `public` by default                                                   |
-| `STUDIO_ALLOWED_HOSTS` | host names Studio is opened at, comma separated; `127.0.0.1,localhost,::1` by default, the domain behind a proxy      |
-| `PORT`                 | `8080` by default                                                                                                     |
+| Variable                                       | Role                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `STUDIO_API_URL`                               | the gateway, as Studio's server reaches it, such as `http://gateway:8000`; required                                   |
+| `SERVICE_ROLE_KEY`                             | the key Studio's server calls the gateway with; required, and refused when it contains `change-me` (an example value) |
+| `STUDIO_SCHEMA`                                | the schema the API exposes, which Studio edits; `public` by default                                                   |
+| `STUDIO_PUBLIC_API_URL`                        | the gateway as applications reach it, such as `https://api.example.com`; shown on the home screen                     |
+| `ANON_KEY`                                     | the key that ships in applications, shown on the home screen; refused when it is the `SERVICE_ROLE_KEY`               |
+| `STUDIO_DATABASE_HOST`, `STUDIO_DATABASE_PORT` | where Postgres is published, for the connection string of the home screen                                             |
+| `STUDIO_ALLOWED_HOSTS`                         | host names Studio is opened at, comma separated; `127.0.0.1,localhost,::1` by default, the domain behind a proxy      |
+| `PORT`                                         | `8080` by default                                                                                                     |
 
 The server only forwards the routes Studio uses (`/meta/v1`, `/rest/v1`, `/auth/v1/admin`, `/storage/v1`), and refuses a request sent by another site's page or at another host name: otherwise a web page could use the key through the visitor's browser. Never publish the image anywhere but the loopback without a password in front of it: whoever reaches it has full control of the database. `GET /healthz` answers its version, and `GET /readyz` that it is ready, as soon as it listens. In the image, `/studio-server healthcheck` asks for the latter and exits with 1 when the server is not ready.
 
@@ -33,7 +36,7 @@ pnpm install && pnpm dev
 
 Vite sends `/api/` to that stack's Studio, which adds the key (`STUDIO_DEV_API` names another one).
 
-Each screen has its address (`/tables/public/todos`, `/sql`, `/schema`, `/users`, `/policies`, `/files`, `/functions/send-email`), which can be bookmarked or shared. A table's address holds its filters, sort and page too: `/tables/public/todos?filter=email:ilike:*@acme.com&order=created_at.desc`.
+Each screen has its address (`/`, `/tables/public/todos`, `/sql`, `/schema`, `/users`, `/policies`, `/files`, `/functions/send-email`), which can be bookmarked or shared. A table's address holds its filters, sort and page too: `/tables/public/todos?filter=email:ilike:*@acme.com&order=created_at.desc`.
 
 ## The package
 
@@ -47,6 +50,11 @@ import '@baseveo/studio/styles.css';
 <Studio
   transport={{ baseURL: '/api/projects/abc', headers: () => ({}), credentials: 'include' }}
   schema="public"
+  connection={{
+    apiURL: 'https://abc.example.com',
+    anonKey,
+    database: { host: 'db.abc.example.com', port: 5432 },
+  }}
   location={{ path, href: (path) => `/project/abc${path}`, navigate }}
   topBar={<MyTopBar />}
   hostLinks={[{ label: 'Usage', href: '/project/abc/usage' }]}
@@ -55,6 +63,7 @@ import '@baseveo/studio/styles.css';
 
 - `transport`: the base URL the gateway routes are appended to, the headers that carry the credentials, and `credentials: 'include'` for a host that signs in with a cookie. The `service_role` key stays on the host's server, which adds it: `sameOriginTransport` is the image's.
 - `location`: the path relative to the host's base path **with its query** (`/tables/public/todos?page=2`), the `href` of a path, and `navigate`. The host owns the URL. A host whose `path` leaves the query out shows tables without their filters, sort and page.
+- `connection`: what the home screen shows to connect an application. Optional, and each value may be `null`: the screen then says that it is not configured. All of it reaches the browser: never give it the `service_role` key.
 - `topBar` and `hostLinks`: what the host shows around the screens.
 
 It is published with each version on the organization's GitHub Packages npm registry. `react` and `react-dom` 19 are peer dependencies.
@@ -65,6 +74,7 @@ Studio is released with Baseveo: the same `vX.Y.Z` tag as the services, tested w
 
 ## Things to know
 
+- Home shows how to connect an application: the API's URL, the `anon` key, which is public, the connection string without its password, and a first query on the project's first table. A value that the image was not given is shown with the variable to set. The `service_role` key and the database password never reach the page.
 - Rows are read through `/rest/v1` with the `service_role` key: RLS filters nothing. Only tables with a primary key can be edited; views and tables without a key are read-only.
 - Edits wait on screen until Save changes: a double click edits a cell, the panel edits or adds a whole row, and Delete marks the selected rows. They are saved together through `/meta/v1/query`, in the order they were made and in one transaction, as the database owner and so without RLS: when one is refused, nothing is saved and Studio shows which. Leaving the table with edits that wait asks for a confirmation.
 - Filters and sort are applied by the rest service, still without RLS. All the filters must hold. In `like` and `ilike`, `*` stands for any text, and `%` and `_` for themselves; `in` takes values separated by commas, in double quotes when they hold one. A click on a header sorts, Shift and a click adds a column to the sort; the primary key always comes last, so that pages stay stable. "About N rows" is the exact number on a small table and the planner's estimate on a large one.
