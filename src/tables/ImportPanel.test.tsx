@@ -44,7 +44,10 @@ describe('ImportPanel', () => {
         ],
       },
     ]);
-    expect(onUnsaved).toHaveBeenLastCalledWith(false);
+    // The end is on screen before the effect that tells it to the screen around.
+    await waitFor(() => {
+      expect(onUnsaved).toHaveBeenLastCalledWith(false);
+    });
     await waitFor(() => {
       expect(fake.calls.filter(({ method }) => method === 'GET')).toHaveLength(2);
     });
