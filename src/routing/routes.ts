@@ -20,6 +20,12 @@ export type Route =
   | { readonly screen: 'policies' }
   | { readonly screen: 'files' }
   | { readonly screen: 'functions'; readonly name: string | null }
+  | {
+      readonly screen: 'api-docs';
+      /** A guide, or the page of a table or view, or of a function. */
+      readonly kind: 'guide' | 'tables' | 'functions';
+      readonly name: string;
+    }
   | { readonly screen: 'not-found' };
 
 function splitOnce(text: string, separator: string): string[] {
@@ -50,6 +56,17 @@ export function parseRoute(location: string): Route {
   if (screen === 'tables' && rest.length === 2 && rest[0] !== undefined && rest[1] !== undefined) {
     return { screen: 'tables', schema: rest[0], table: rest[1], query };
   }
+  if (screen === 'api-docs' && rest.length <= 1) {
+    return { screen, kind: 'guide', name: rest[0] ?? 'introduction' };
+  }
+  if (
+    screen === 'api-docs' &&
+    (rest[0] === 'tables' || rest[0] === 'functions') &&
+    rest.length === 2 &&
+    rest[1] !== undefined
+  ) {
+    return { screen, kind: rest[0], name: rest[1] };
+  }
   if (screen === 'functions' && rest.length <= 1) {
     return { screen, name: rest[0] ?? null };
   }
@@ -77,6 +94,10 @@ export function routePath(route: Route): string {
           }`;
     case 'functions':
       return route.name === null ? '/functions' : `/functions/${encodeURIComponent(route.name)}`;
+    case 'api-docs':
+      return route.kind === 'guide'
+        ? `/api-docs/${encodeURIComponent(route.name)}`
+        : `/api-docs/${route.kind}/${encodeURIComponent(route.name)}`;
     case 'home':
     case 'not-found':
       return '/';

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 
 import {
+  apiDescriptionSchema,
   bucketSchema,
   errorBodySchema,
   objectPageSchema,
@@ -19,6 +20,7 @@ import {
   tablesResponseSchema,
   userSchema,
   usersResponseSchema,
+  type ApiDescription,
   type Bucket,
   type ObjectPage,
   type Policy,
@@ -136,6 +138,8 @@ export interface ApiClient {
    */
   runStatements(statements: readonly Statement[]): Promise<QueryResult[]>;
   readRows(table: string, page: RowPage, signal?: AbortSignal): Promise<RowsRead>;
+  /** The rest service's own description of its tables and functions, as of now. */
+  describeApi(): Promise<ApiDescription>;
   listUsers(search: UserSearch): Promise<UsersPage>;
   createUser(email: string, password: string): Promise<User>;
   deleteUser(id: string): Promise<void>;
@@ -320,6 +324,10 @@ export function createApiClient(transport: Transport): ApiClient {
         rows: await parseAnswer(response, rowsSchema),
         total: totalOf(response.headers.get('Content-Range')),
       };
+    },
+    describeApi() {
+      // Without a final slash: Studio's server refuses a path that is not in its clean form.
+      return call('GET', '/rest/v1', apiDescriptionSchema);
     },
     listUsers(search) {
       const parameters = new URLSearchParams({

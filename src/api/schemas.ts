@@ -105,6 +105,59 @@ export const errorBodySchema = z.object({
 /** Rows sent back by the rest service: JSON objects keyed by column name. */
 export const rowsSchema = z.array(z.record(z.string(), z.unknown()));
 
+/** The JSON type of a value of the rest service's description. */
+const describedTypeSchema = z.object({
+  type: z.string().optional(),
+  format: z.string().optional(),
+  /** Set for a bigint, written as a string of digits. */
+  pattern: z.string().optional(),
+});
+const describedListSchema = describedTypeSchema.extend({ items: describedTypeSchema.optional() });
+/** A value of the description: only what Studio shows of its JSON Schema. */
+const describedValueSchema = describedListSchema.extend({
+  description: z.string().optional(),
+  // A value that may be null is its type or null.
+  anyOf: z.array(describedListSchema).optional(),
+});
+
+/** Named values, with the names of those that must be given. */
+const describedObjectSchema = describedValueSchema.extend({
+  properties: z.record(z.string(), describedValueSchema).optional(),
+  required: z.array(z.string()).optional(),
+});
+
+const jsonContentSchema = z.object({
+  content: z
+    .object({
+      'application/json': z.object({
+        schema: describedObjectSchema.extend({
+          /** The versions of a function that has several. */
+          oneOf: z.array(describedObjectSchema).optional(),
+        }),
+      }),
+    })
+    .optional(),
+});
+
+const operationSchema = z.object({
+  requestBody: jsonContentSchema.optional(),
+  responses: z.record(z.string(), jsonContentSchema).default({}),
+});
+
+/** Body of GET /rest/v1: the OpenAPI description, without the parts that Studio does not read. */
+export const apiDescriptionSchema = z.object({
+  paths: z.record(
+    z.string(),
+    z.object({
+      get: operationSchema.optional(),
+      post: operationSchema.optional(),
+      patch: operationSchema.optional(),
+      delete: operationSchema.optional(),
+    }),
+  ),
+  components: z.object({ schemas: z.record(z.string(), describedObjectSchema) }),
+});
+
 /** A user account, as the auth service's admin API describes it. */
 export const userSchema = z.object({
   id: z.string(),
@@ -159,6 +212,12 @@ export type Policy = z.infer<typeof policySchema>;
 export type QueryResult = z.infer<typeof queryResultSchema>;
 /** A row read through the rest service. */
 export type Row = Record<string, unknown>;
+/** The rest service's description of the tables and functions it serves. */
+export type ApiDescription = z.infer<typeof apiDescriptionSchema>;
+/** Named values of the description: a row, or the arguments of a function. */
+export type DescribedObject = z.infer<typeof describedObjectSchema>;
+/** A value of the description. */
+export type DescribedValue = z.infer<typeof describedValueSchema>;
 /** A user account. */
 export type User = z.infer<typeof userSchema>;
 /** One page of users with the number of users matched in all. */

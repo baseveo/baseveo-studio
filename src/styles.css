@@ -1825,3 +1825,51 @@
   background: #f0ebff;
   color: #6443a6;
 }
+
+/* API documentation: the list of pages beside the page. */
+.baseveo-studio .api-docs {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 60rem);
+  gap: 32px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .baseveo-studio .api-docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.baseveo-studio .api-docs nav ul {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.baseveo-studio .api-docs nav a {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.baseveo-studio .api-docs nav a[aria-current='page'] {
+  background: var(--mint-wash);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.baseveo-studio .api-docs article {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.baseveo-studio .api-docs article > * {
+  margin: 0;
+}
+
+.baseveo-studio .api-docs button[aria-pressed='true'] {
+  background: var(--mint-wash);
+  color: var(--green-text);
+}
