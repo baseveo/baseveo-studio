@@ -40,6 +40,18 @@ describe('parseRoute', () => {
     expect(routePath({ screen: 'functions', name: 'send-email' })).toBe('/functions/send-email');
   });
 
+  it('reads the page of the API documentation, and writes its address', () => {
+    expect(parseRoute('/api-docs')).toEqual({
+      screen: 'api-docs',
+      kind: 'guide',
+      name: 'introduction',
+    });
+    for (const path of ['/api-docs/auth', '/api-docs/tables/my%20notes', '/api-docs/functions/f']) {
+      expect(routePath(parseRoute(path))).toBe(path);
+    }
+    expect(parseRoute('/api-docs/tables/a/b').screen).toBe('not-found');
+  });
+
   it('treats an unknown or malformed address as not found', () => {
     expect(
       ['/billing', '/tables/public', '/sql/extra', '/tables/%E0/x'].map(

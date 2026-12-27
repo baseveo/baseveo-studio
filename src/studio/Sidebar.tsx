@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   House,
   Table2,
   SquareTerminal,
@@ -24,6 +25,7 @@ export interface HostLink {
 /** The screens Studio owns, grouped by domain. */
 const symbols = {
   home: House,
+  'api-docs': BookOpen,
   tables: Table2,
   sql: SquareTerminal,
   schema: Network,
@@ -33,7 +35,13 @@ const symbols = {
   files: HardDrive,
 };
 const sections = [
-  { label: 'Overview', entries: [{ screen: 'home', label: 'Home', path: '/' }] },
+  {
+    label: 'Overview',
+    entries: [
+      { screen: 'home', label: 'Home', path: '/' },
+      { screen: 'api-docs', label: 'API docs', path: '/api-docs' },
+    ],
+  },
   {
     label: 'Database',
     entries: [

@@ -19,6 +19,7 @@ Its project screens are also those of the cloud console: this repository publish
 - `src/index.ts`: entry of the `@baseveo/studio` package; `vite.package.config.ts` and `tsconfig.package.json` build it. Its stylesheet is `src/styles.css`, every rule scoped to `.baseveo-studio`; `src/fonts.css` loads the fonts
 - `src/studio`: the `Studio` component (sidebar and screen of the current route), its sidebar, and the question asked before leaving edits that are not saved (`useGuardedLocation.ts`)
 - `src/home`: the home screen, with the values that connect an application (`connection.ts`), which the host gives, and its first requests (`snippets.ts`)
+- `src/apidocs`: the project's API documentation: what the rest service describes, completed by the catalog (`description.ts`), the samples of each table and function (`examples.ts`, pure) and the pages that no schema changes (`guides.tsx`), whose samples follow the README of baseveo-js
 - `src/snippets`: code to copy, and the quoting of names in JavaScript and in a shell
 - `src/routing`: screens and their paths (`/`, `/tables/<schema>/<table>`, `/sql`, `/schema`, `/users`, `/policies`, `/files`, `/functions/<name>`), relative to the host's base path; a table's query holds its filters, sort and page
 - `src/api`: HTTP client for the gateway (`client.ts`), the transport a host gives it (`transport.ts`) and zod schemas of the responses (`schemas.ts`). Studio does not use the `@baseveo/baseveo-js` SDK yet: it is not published on npm, and CI only has this repo.

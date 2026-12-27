@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 
 import { createApiClient } from '../api/client';
+import { ApiDocsPage } from '../apidocs/ApiDocsPage';
 import type { Transport } from '../api/transport';
 import { FilesPage } from '../files/FilesPage';
 import { FunctionsPage } from '../functions/FunctionsPage';
@@ -60,6 +61,17 @@ export function Studio({
     case 'home':
       screen = (
         <HomePage client={client} schema={schema} connection={connection} location={location} />
+      );
+      break;
+    case 'api-docs':
+      screen = (
+        <ApiDocsPage
+          client={client}
+          schema={schema}
+          connection={connection}
+          location={location}
+          page={route}
+        />
       );
       break;
     case 'tables':
