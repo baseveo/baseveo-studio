@@ -10,6 +10,7 @@ import { HomePage } from '../home/HomePage';
 import { PoliciesPage } from '../policies/PoliciesPage';
 import type { StudioLocation } from '../routing/location';
 import { parseRoute, routePath } from '../routing/routes';
+import { RealtimePage } from '../realtime/RealtimePage';
 import { SchemaPage } from '../schema/SchemaPage';
 import { TablesPage } from '../tables/TablesPage';
 import { UsersPage } from '../users/UsersPage';
@@ -124,6 +125,9 @@ export function Studio({
       break;
     case 'policies':
       screen = <PoliciesPage client={client} schema={schema} />;
+      break;
+    case 'realtime':
+      screen = <RealtimePage client={client} schema={schema} />;
       break;
     case 'files':
       screen = <FilesPage client={client} apiURL={connection.apiURL} />;

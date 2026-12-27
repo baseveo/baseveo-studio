@@ -19,6 +19,7 @@ export type Route =
   | { readonly screen: 'users' }
   | { readonly screen: 'policies' }
   | { readonly screen: 'files' }
+  | { readonly screen: 'realtime' }
   | { readonly screen: 'functions'; readonly name: string | null }
   | {
       readonly screen: 'api-docs';
@@ -75,7 +76,8 @@ export function parseRoute(location: string): Route {
       screen === 'schema' ||
       screen === 'users' ||
       screen === 'policies' ||
-      screen === 'files') &&
+      screen === 'files' ||
+      screen === 'realtime') &&
     rest.length === 0
   ) {
     return { screen };

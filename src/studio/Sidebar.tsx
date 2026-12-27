@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Zap,
   HardDrive,
+  Radio,
 } from 'lucide-react';
 
 import { followInside } from '../routing/followInside';
@@ -33,6 +34,7 @@ const symbols = {
   policies: ShieldCheck,
   functions: Zap,
   files: HardDrive,
+  realtime: Radio,
 };
 const sections = [
   {
@@ -62,6 +64,10 @@ const sections = [
     entries: [{ screen: 'functions', label: 'Functions', path: '/functions' }],
   },
   { label: 'Storage', entries: [{ screen: 'files', label: 'Buckets', path: '/files' }] },
+  {
+    label: 'Realtime',
+    entries: [{ screen: 'realtime', label: 'Private channels', path: '/realtime' }],
+  },
 ] as const satisfies readonly {
   label: string;
   entries: readonly { screen: Route['screen']; label: string; path: string }[];

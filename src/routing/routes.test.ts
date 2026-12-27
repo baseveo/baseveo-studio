@@ -26,8 +26,10 @@ describe('parseRoute', () => {
 
   it('reads each screen without a selection', () => {
     expect(
-      ['/sql', '/schema', '/users', '/policies', '/files'].map((path) => parseRoute(path).screen),
-    ).toEqual(['sql', 'schema', 'users', 'policies', 'files']);
+      ['/sql', '/schema', '/users', '/policies', '/files', '/realtime'].map(
+        (path) => parseRoute(path).screen,
+      ),
+    ).toEqual(['sql', 'schema', 'users', 'policies', 'files', 'realtime']);
   });
 
   it('reads the function that is selected, or none', () => {

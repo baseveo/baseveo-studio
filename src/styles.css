@@ -1960,3 +1960,7 @@
   background: var(--mint-wash);
   color: var(--green-text);
 }
+
+.baseveo-studio .policy-editor fieldset > .policy-fields {
+  flex-basis: 100%;
+}
