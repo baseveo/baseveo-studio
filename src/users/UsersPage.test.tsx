@@ -271,6 +271,35 @@ describe('UsersPage', () => {
     expect(fake.calls.at(-1)?.method).toBe('GET');
   });
 
+  it('opens an account as it is now, not as the list had it', async () => {
+    let answer: (value?: unknown) => void = () => undefined;
+    const factor = {
+      id: 'factor-1',
+      factor_type: 'totp',
+      status: 'verified',
+      friendly_name: 'Phone',
+      created_at: '2026-12-06T10:00:00Z',
+    };
+    await showUsers({
+      'GET /auth/v1/admin/users/user-1': { body: { ...alice, factors: [factor] } },
+      'GET /auth/v1/admin/users/user-2': {
+        after: new Promise((resolve) => (answer = resolve)),
+        body: { ...bob, factors: [factor] },
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'bob@example.com' }));
+    fireEvent.click(screen.getByRole('button', { name: 'alice@example.com' }));
+    expect(await screen.findByRole('button', { name: 'Remove Phone' })).toBeDefined();
+
+    // The late answer about another account does not take the place of this one.
+    await act(async () => {
+      answer();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('dialog', { name: 'alice@example.com' })).toBeDefined();
+  });
+
   it('goes back to the last page when the only account of a page is deleted', async () => {
     const fake = await showUsers({
       'GET /auth/v1/admin/users': [
