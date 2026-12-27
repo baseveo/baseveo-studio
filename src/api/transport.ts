@@ -5,6 +5,8 @@
  * @module
  */
 
+import { uploadWithProgress, type Upload } from './uploadWithProgress';
+
 /** Where requests go and what credentials they carry. */
 export interface Transport {
   /** Origin and path the gateway routes (/meta/v1, /rest/v1…) are appended to. */
@@ -15,6 +17,8 @@ export interface Transport {
   readonly credentials?: RequestCredentials;
   /** Replaced in tests. */
   readonly fetch?: typeof fetch;
+  /** Sends files, telling how much has left. Without it they go through fetch, which cannot. */
+  readonly upload?: Upload;
 }
 
 /**
@@ -24,6 +28,12 @@ export interface Transport {
 export function sameOriginTransport(
   origin: string,
   fetchFunction: typeof fetch = fetch,
+  upload: Upload | undefined = fetchFunction === fetch ? uploadWithProgress : undefined,
 ): Transport {
-  return { baseURL: `${origin}/api`, headers: () => ({}), fetch: fetchFunction };
+  return {
+    baseURL: `${origin}/api`,
+    headers: () => ({}),
+    fetch: fetchFunction,
+    ...(upload && { upload }),
+  };
 }

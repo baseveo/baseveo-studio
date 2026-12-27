@@ -8,4 +8,5 @@ export { Studio, type StudioProps } from './studio/Studio';
 export type { ProjectConnection } from './home/connection';
 export type { HostLink } from './studio/Sidebar';
 export { sameOriginTransport, type Transport } from './api/transport';
+export { uploadWithProgress, type Upload } from './api/uploadWithProgress';
 export { absolutePath, relativePath, type StudioLocation } from './routing/location';

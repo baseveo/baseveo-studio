@@ -126,7 +126,7 @@ export function Studio({
       screen = <PoliciesPage client={client} schema={schema} />;
       break;
     case 'files':
-      screen = <FilesPage client={client} />;
+      screen = <FilesPage client={client} apiURL={connection.apiURL} />;
       break;
     case 'functions':
       screen = (

@@ -214,9 +214,14 @@ export const storedObjectSchema = z.object({
   name: z.string(),
   size: z.number(),
   content_type: z.string(),
+  cache_control: z.string().nullish(),
+  user_metadata: z.record(z.string(), z.unknown()).optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });
+
+/** Answer to POST /storage/v1/sign: an address relative to /storage/v1. */
+export const signedURLSchema = z.object({ signed_url: z.string() });
 
 /** A page of a bucket's files. */
 export const objectPageSchema = z.object({

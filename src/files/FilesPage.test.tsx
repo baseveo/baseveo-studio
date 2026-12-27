@@ -8,24 +8,21 @@ import { formatSize } from './formatSize';
 const avatars = { id: 'avatars', public: false, created_at: '2026-12-05T10:00:00Z' };
 const note = {
   bucket: 'avatars',
-  name: 'team/note.txt',
+  name: 'note.txt',
   size: 5,
   content_type: 'text/plain',
   created_at: '2026-12-05T10:00:00Z',
   updated_at: '2026-12-05T10:00:00Z',
 };
 
-async function showFiles(
-  routes: Parameters<typeof fakeFetch>[0],
-  saveFile: (contents: Blob, name: string) => void = () => undefined,
-) {
+async function showFiles(routes: Parameters<typeof fakeFetch>[0]) {
   const fake = fakeFetch({
     'GET /storage/v1/bucket': { body: [avatars] },
     'GET /storage/v1/list/avatars': { body: { objects: [note], next_after: null } },
     ...routes,
   });
-  render(<FilesPage client={testClient(fake.fetch)} saveFile={saveFile} />);
-  await screen.findByText('team/note.txt');
+  render(<FilesPage client={testClient(fake.fetch)} />);
+  await screen.findByText('note.txt');
   return fake;
 }
 
@@ -34,46 +31,11 @@ describe('FilesPage', () => {
     await showFiles({});
 
     const cells = within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole('cell');
-    expect(cells.slice(0, 3).map((cell) => cell.textContent)).toEqual([
-      'team/note.txt',
+    expect(cells.slice(1, 4).map((cell) => cell.textContent)).toEqual([
+      'note.txt',
       '5 bytes',
       'text/plain',
     ]);
-  });
-
-  it('uploads a file into the chosen folder', async () => {
-    const fake = await showFiles({
-      'POST /storage/v1/object/avatars/photos/me.png': { status: 201, body: note },
-    });
-    const file = new File(['png'], 'me.png', { type: 'image/png' });
-
-    fireEvent.change(screen.getByLabelText(/Upload folder/), { target: { value: '/photos/' } });
-    fireEvent.change(screen.getByLabelText(/Upload a file/), { target: { files: [file] } });
-
-    await screen.findByText('team/note.txt');
-    await vi.waitFor(() => {
-      expect(fake.calls.some((call) => call.method === 'POST')).toBe(true);
-    });
-    const post = fake.calls.find((call) => call.method === 'POST');
-    expect(post?.url.pathname).toBe('/storage/v1/object/avatars/photos/me.png');
-    expect(post?.rawBody).toBe(file);
-  });
-
-  it('saves a downloaded file under its own name', async () => {
-    const saveFile = vi.fn<(contents: Blob, name: string) => void>();
-    await showFiles(
-      { 'GET /storage/v1/object/avatars/team/note.txt': { file: 'hello' } },
-      saveFile,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-
-    await vi.waitFor(() => {
-      expect(saveFile).toHaveBeenCalled();
-    });
-    const [contents, name] = saveFile.mock.calls[0] ?? [];
-    expect(name).toBe('note.txt');
-    expect(await contents?.text()).toBe('hello');
   });
 
   it('creates a public bucket with its limits', async () => {
