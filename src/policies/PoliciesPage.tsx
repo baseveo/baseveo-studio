@@ -4,6 +4,7 @@ import { errorMessage, type ApiClient } from '../api/client';
 import type { Policy, Table } from '../api/schemas';
 import { rowLevelSecuritySql } from '../database/tableSql';
 import { PolicyEditor } from './PolicyEditor';
+import { PolicyItem } from './PolicyItem';
 import { dropPolicySql } from './policySql';
 
 interface PoliciesPageProps {
@@ -26,10 +27,6 @@ type Editing =
 type Pending =
   | { readonly kind: 'drop'; readonly policy: Policy }
   | { readonly kind: 'disable'; readonly table: string };
-
-function commandLabel(policy: Policy): string {
-  return policy.command === 'ALL' ? 'all commands' : policy.command;
-}
 
 /**
  * Row level security of the exposed schema: for each table, whether it is on and the policies
@@ -195,68 +192,26 @@ export function PoliciesPage({ client, schema }: PoliciesPageProps) {
             {policies.length > 0 && (
               <ul className="policy-list">
                 {policies.map((policy) => (
-                  <li key={policy.name}>
-                    <div>
-                      <strong>{policy.name}</strong>
-                      <span className="policy-meta">
-                        {commandLabel(policy)} · {policy.roles.join(', ')}
-                        {!policy.permissive && ' · restrictive'}
-                      </span>
-                      {policy.using !== null && (
-                        <code>
-                          <span>using</span> {policy.using}
-                        </code>
-                      )}
-                      {policy.with_check !== null && (
-                        <code>
-                          <span>with check</span> {policy.with_check}
-                        </code>
-                      )}
-                    </div>
-                    <div className="actions">
-                      {pending?.kind === 'drop' &&
+                  <PolicyItem
+                    key={policy.name}
+                    policy={policy}
+                    confirming={
+                      pending?.kind === 'drop' &&
                       pending.policy.table === policy.table &&
-                      pending.policy.name === policy.name ? (
-                        <>
-                          <button
-                            type="button"
-                            className="danger"
-                            disabled={working}
-                            onClick={() => void confirmPending(pending)}
-                          >
-                            Confirm deletion
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPending(null);
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditing({ table: table.name, original: policy });
-                            }}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPending({ kind: 'drop', policy });
-                            }}
-                          >
-                            Delete
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </li>
+                      pending.policy.name === policy.name
+                    }
+                    working={working}
+                    onEdit={() => {
+                      setEditing({ table: table.name, original: policy });
+                    }}
+                    onDelete={() => {
+                      setPending({ kind: 'drop', policy });
+                    }}
+                    onConfirm={() => void confirmPending({ kind: 'drop', policy })}
+                    onCancel={() => {
+                      setPending(null);
+                    }}
+                  />
                 ))}
               </ul>
             )}

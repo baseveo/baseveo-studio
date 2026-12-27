@@ -1955,3 +1955,8 @@
 .baseveo-studio .signed-url {
   overflow-wrap: anywhere;
 }
+
+.baseveo-studio .actions button[aria-pressed='true'] {
+  background: var(--mint-wash);
+  color: var(--green-text);
+}

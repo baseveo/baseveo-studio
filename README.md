@@ -1,6 +1,6 @@
 # baseveo-studio
 
-Baseveo's web dashboard. Today: home (API URL, `anon` key and first request of an application), API documentation (the project's own tables and functions, with samples for the SDK and curl), table editor (filter, sort, add, edit, delete, export, import rows; create and change tables), SQL editor (completion, tabs, saved scripts, templates, format, query plans, charts and exports of results, cancel, history), schema view (tables, primary keys and the references between them), users (search, sort, filter, create, invite, sign-in and password reset links, bans, second factors, metadata, delete), access policies (row level security per table, policies created from templates, edited or deleted, with the SQL shown before it runs and copied for a migration), edge functions (code, versions, secrets, logs, try a call) and files (buckets with their visibility, size limit and allowed types; folders, search, sort, upload, preview, move, copy, signed URLs, download, delete). Coming: logs.
+Baseveo's web dashboard. Today: home (API URL, `anon` key and first request of an application), API documentation (the project's own tables and functions, with samples for the SDK and curl), table editor (filter, sort, add, edit, delete, export, import rows; create and change tables), SQL editor (completion, tabs, saved scripts, templates, format, query plans, charts and exports of results, cancel, history), schema view (tables, primary keys and the references between them), users (search, sort, filter, create, invite, sign-in and password reset links, bans, second factors, metadata, delete), access policies (row level security per table, policies created from templates, edited or deleted, with the SQL shown before it runs and copied for a migration), edge functions (code, versions, secrets, logs, try a call) and files (buckets with their visibility, size limit and allowed types; folders, search, sort, upload, preview, move, copy, signed URLs, download, delete, access policies). Coming: logs.
 
 The same screens will be those of the Baseveo Cloud console: this repository also publishes them as the `@baseveo/studio` package, which the console mounts. Self-hosters use the image below.
 
@@ -108,6 +108,19 @@ Studio is released with Baseveo: the same `vX.Y.Z` tag as the services, tested w
 - Several files upload one after the other, chosen or dropped on the list, each with its progress. When a name is taken, Studio asks for that file: Replace or Skip.
 - A click on a file opens its details, a preview and its actions. The preview is made from a download through the host, never from a public or signed URL: images and PDF up to 50 MB, text and JSON up to 1 MB. Nothing in it can run: the frame of a PDF has no right at all, and some browsers then refuse to show it. Moving or copying never replaces a file.
 - **A signed URL gives the file to anyone who has it**, without a key, until it expires (7 days at most) or the file is replaced or deleted. Nothing else revokes one. Links start with the API's public URL, so the image needs `STUDIO_PUBLIC_API_URL`.
+- **Who reads and writes a bucket's files** is decided by the policies of `storage.objects`, under Policies next to Files. That table holds every bucket, so a policy must name its own: the templates do, and the editor says when a condition does not. Policies that do not name the bucket are listed apart, without a way to change them there. A public bucket's URLs work without any policy, but listing and writing always need one. To let users keep files in a folder named by their ID, `users manage their folder in photos` runs:
+
+  ```sql
+  create policy "users manage their folder in photos" on "storage"."objects"
+    as permissive
+    for all
+    to "authenticated"
+    using (bucket_id = 'photos' and (storage.foldername(name))[1] = baseveo.user_id()::text)
+    with check (bucket_id = 'photos' and (storage.foldername(name))[1] = baseveo.user_id()::text);
+  ```
+
+  Copy SQL puts it on the clipboard, for a migration.
+
 - Edge functions go through `/functions/v1/admin`, for a project that runs them ([contract](https://github.com/Baseveo/baseveo-functions/blob/main/functions.md)).
   - Studio edits and deploys a function that imports nothing. The CLI bundles the others: Studio shows their files. A change made here is not in your repository: `baseveo functions download <name> --remote` brings it back.
   - A deployment replaces the version that you read, and nothing else: if someone deployed in the meantime, it is refused. A version that does not start is refused with its error, and the active one stays.

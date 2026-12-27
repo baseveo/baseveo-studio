@@ -4,6 +4,7 @@ import { errorMessage, type ApiClient, type BucketSettings } from '../api/client
 import type { Bucket } from '../api/schemas';
 import type { CopyText } from '../snippets/CopyButton';
 import { BucketFiles } from './BucketFiles';
+import { BucketPolicies } from './BucketPolicies';
 import { BucketSettingsPanel, SettingsFields } from './BucketSettingsForm';
 import { emptySettingsText, parseSettings, type SettingsText } from './bucketSettings';
 import { saveWithLink } from './saveWithLink';
@@ -29,6 +30,7 @@ export function FilesPage({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState(false);
+  const [view, setView] = useState<'files' | 'policies'>('files');
 
   const loadBuckets = useCallback(async () => {
     try {
@@ -146,14 +148,34 @@ export function FilesPage({
               bucket={selected}
               onSave={(settings) => updateBucket(selected.id, settings)}
             />
-            <BucketFiles
-              key={selected.id}
-              client={client}
-              bucket={selected}
-              apiURL={apiURL}
-              saveFile={saveFile}
-              copyText={copyText}
-            />
+            <div className="actions" role="group" aria-label="Show">
+              {(['files', 'policies'] as const).map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-pressed={view === choice}
+                  onClick={() => {
+                    setView(choice);
+                  }}
+                >
+                  {choice === 'files' ? 'Files' : 'Policies'}
+                </button>
+              ))}
+            </div>
+            {/* Kept behind the policies: uploads go on there, and may wait for an answer. */}
+            <div hidden={view !== 'files'}>
+              <BucketFiles
+                key={selected.id}
+                client={client}
+                bucket={selected}
+                apiURL={apiURL}
+                saveFile={saveFile}
+                copyText={copyText}
+              />
+            </div>
+            {view === 'policies' && (
+              <BucketPolicies key={selected.id} client={client} bucket={selected} />
+            )}
           </>
         )}
       </div>

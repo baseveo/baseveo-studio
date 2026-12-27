@@ -30,6 +30,20 @@ export function clausesOf(command: PolicyCommand): { using: boolean; withCheck: 
   };
 }
 
+/**
+ * The conditions that the rows of draft meet: those of its USING clause, then of its WITH CHECK
+ * clause. Without the second, Postgres checks the new rows with the first.
+ */
+export function conditionsOf(draft: PolicyDraft): string[] {
+  const clauses = clausesOf(draft.command);
+  const using = draft.using.trim();
+  const withCheck = draft.withCheck.trim();
+  return [
+    ...(clauses.using ? [using] : []),
+    ...(clauses.withCheck ? [withCheck === '' && clauses.using ? using : withCheck] : []),
+  ];
+}
+
 function roleList(roles: readonly string[]): string {
   // PUBLIC is a keyword, not a role: quoted, it would name a role called "public".
   return roles.map((role) => (role === 'public' ? 'public' : quoteIdentifier(role))).join(', ');

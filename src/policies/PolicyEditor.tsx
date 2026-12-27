@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 
 import type { Policy, Table } from '../api/schemas';
 import {
@@ -9,6 +9,7 @@ import {
   templatesFor,
   type PolicyCommand,
   type PolicyDraft,
+  type PolicyTemplate,
 } from './policySql';
 
 const commands = [
@@ -36,6 +37,12 @@ interface PolicyEditorProps {
   /** Runs the SQL; resolves to an error message, or null once saved. */
   readonly onSave: (sql: string) => Promise<string | null>;
   readonly onCancel: () => void;
+  /** Starting points of a new policy; by default, those that the columns of table allow. */
+  readonly templates?: readonly PolicyTemplate[] | undefined;
+  /** Fields that change the templates, shown above them. */
+  readonly templateFields?: ReactNode;
+  /** What to point out about a draft before it is saved, or null. */
+  readonly warningOf?: ((draft: PolicyDraft) => string | null) | undefined;
   /** Copies text to the clipboard; replaced in tests. */
   readonly copyText?: (text: string) => Promise<void>;
 }
@@ -58,6 +65,9 @@ export function PolicyEditor({
   original,
   onSave,
   onCancel,
+  templates = templatesFor(table.name, table.columns),
+  templateFields,
+  warningOf = () => null,
   copyText = (text) => navigator.clipboard.writeText(text),
 }: PolicyEditorProps) {
   const [draft, setDraft] = useState<PolicyDraft>(() =>
@@ -71,6 +81,7 @@ export function PolicyEditor({
     original === null
       ? createPolicySql(schema, table.name, draft)
       : replacePolicySql(schema, original, draft);
+  const warning = warningOf(draft);
   const roles = [
     ...usualRoles,
     ...draft.roles.filter((role) => !usualRoles.some((usual) => usual === role)),
@@ -118,10 +129,11 @@ export function PolicyEditor({
       onSubmit={(event) => void submit(event)}
     >
       <h3>{original === null ? `New policy on ${table.name}` : `Edit ${original.name}`}</h3>
+      {original === null && templateFields}
       {original === null && (
         <div className="policy-templates">
           <span>Start from</span>
-          {templatesFor(table.name, table.columns).map((template) => (
+          {templates.map((template) => (
             <button
               key={template.label}
               type="button"
@@ -220,6 +232,7 @@ export function PolicyEditor({
         <figcaption>SQL that will run, in one transaction</figcaption>
         <pre>{sql}</pre>
       </figure>
+      {warning !== null && <p className="warning">{warning}</p>}
       {error !== null && <p role="alert">{error}</p>}
       {notice !== null && <p role="status">{notice}</p>}
       <div className="actions">
