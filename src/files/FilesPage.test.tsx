@@ -62,6 +62,27 @@ describe('FilesPage', () => {
     });
   });
 
+  it('keeps an upload that waits for an answer while the policies are shown', async () => {
+    await showFiles({
+      'POST /storage/v1/object/avatars/note.txt': {
+        status: 409,
+        body: { error: 'already_exists', reason: 'object_exists', message: 'exists' },
+      },
+      'GET /meta/v1/schemas/storage/tables': { body: { tables: [] } },
+      'GET /meta/v1/schemas/storage/policies': { body: { policies: [] } },
+    });
+    fireEvent.change(screen.getByLabelText(/Upload files/), {
+      target: { files: [new File(['x'], 'note.txt')] },
+    });
+    await screen.findByRole('button', { name: 'Replace note.txt' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Policies' }));
+    expect(screen.queryByRole('button', { name: 'Replace note.txt' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+    expect(screen.getByRole('button', { name: 'Replace note.txt' })).toBeDefined();
+  });
+
   it('refuses a type that is not a media type before sending anything', async () => {
     const fake = await showFiles({});
     const form = within(screen.getByRole('form', { name: 'New bucket' }));
