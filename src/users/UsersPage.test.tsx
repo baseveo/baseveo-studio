@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { testClient } from '../test-support/client';
 import { fakeFetch } from '../test-support/fakeFetch';
@@ -73,17 +73,121 @@ describe('UsersPage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('email already registered');
   });
 
-  it('deletes a user only after confirmation', async () => {
-    const fake = await showUsers({ 'DELETE /auth/v1/admin/users/user-1': { status: 204 } });
-    const firstRow = within(screen.getAllByRole('row')[1] as HTMLElement);
+  it('shows who is anonymous, not confirmed or banned, and filters the anonymous', async () => {
+    const fake = await showUsers({
+      'GET /auth/v1/admin/users': {
+        body: {
+          users: [
+            {
+              ...alice,
+              email_confirmed_at: alice.created_at,
+              last_sign_in_at: alice.created_at,
+              banned_until: '2999-01-01T00:00:00Z',
+            },
+            { ...bob, banned_until: '2020-01-01T00:00:00Z' },
+            { ...bob, id: 'user-3', email: null, is_anonymous: true },
+          ],
+          total: 3,
+        },
+      },
+    });
 
-    fireEvent.click(firstRow.getByRole('button', { name: 'Delete' }));
-    expect(fake.calls.some((call) => call.method === 'DELETE')).toBe(false);
-    fireEvent.click(firstRow.getByRole('button', { name: 'Confirm deletion' }));
+    expect(
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell').at(-1)?.textContent),
+    ).toEqual(['ConfirmedBanned', 'Not confirmed', 'Anonymous']);
+    expect(screen.getByRole('button', { name: 'Anonymous user user-3' })).toBeDefined();
 
-    await screen.findAllByRole('button', { name: 'Delete' });
-    expect(fake.calls.find((call) => call.method === 'DELETE')?.url.pathname).toBe(
-      '/auth/v1/admin/users/user-1',
-    );
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'true' } });
+    await waitFor(() => {
+      expect(fake.calls.at(-1)?.url.searchParams.get('anonymous')).toBe('true');
+    });
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'null' } });
+    await waitFor(() => {
+      expect(fake.calls.at(-1)?.url.searchParams.has('anonymous')).toBe(false);
+    });
+  });
+
+  it('keeps the list of the last search when an older answer arrives late', async () => {
+    let answerFirst: (value: unknown) => void = () => undefined;
+    await showUsers({
+      'GET /auth/v1/admin/users': [
+        { body: { users: [alice, bob], total: 2 } },
+        {
+          after: new Promise((resolve) => (answerFirst = resolve)),
+          body: { users: [bob], total: 1 },
+        },
+        { body: { users: [alice], total: 1 } },
+      ],
+    });
+    const search = screen.getByLabelText(/Search by email/);
+
+    fireEvent.change(search, { target: { value: 'b' } });
+    fireEvent.change(search, { target: { value: 'ali' } });
+    await screen.findByText('1 user');
+    await act(async () => {
+      answerFirst(undefined);
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('button', { name: 'alice@example.com' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'bob@example.com' })).toBeNull();
+  });
+
+  it('invites a user with metadata, and says that an address is taken', async () => {
+    const fake = await showUsers({
+      'POST /auth/v1/invite': [
+        { status: 409, body: { error: 'email_taken', message: 'email already registered' } },
+        { status: 201, body: bob },
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
+    const form = within(screen.getByRole('form', { name: 'Invite user' }));
+    fireEvent.change(form.getByLabelText('Email'), { target: { value: 'bob@example.com' } });
+    const metadata = form.getByLabelText(/User metadata/);
+
+    fireEvent.change(metadata, { target: { value: '{name}' } });
+    fireEvent.click(form.getByRole('button', { name: 'Send invitation' }));
+    expect((await form.findByRole('alert')).textContent).toContain('Not valid JSON');
+    expect(fake.calls.some((call) => call.method === 'POST')).toBe(false);
+
+    fireEvent.change(metadata, { target: { value: '{"name": "Bob"}' } });
+    fireEvent.click(form.getByRole('button', { name: 'Send invitation' }));
+    await form.findByText('This address already has an account.');
+
+    fireEvent.click(form.getByRole('button', { name: 'Send invitation' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'Invite user' })).toBeNull();
+    });
+    expect(fake.calls.filter((call) => call.method === 'POST').at(-1)?.body).toEqual({
+      email: 'bob@example.com',
+      data: { name: 'Bob' },
+    });
+    expect(fake.calls.at(-1)?.method).toBe('GET');
+  });
+
+  it('goes back to the last page when the only account of a page is deleted', async () => {
+    const fake = await showUsers({
+      'GET /auth/v1/admin/users': [
+        { body: { users: [alice, bob], total: 51 } },
+        { body: { users: [bob], total: 51 } },
+        { body: { users: [], total: 50 } },
+        { body: { users: [alice], total: 50 } },
+      ],
+      'DELETE /auth/v1/admin/users/user-2': { status: 204 },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Page 2 of 2');
+    await waitFor(() => {
+      expect(screen.queryByText('alice@example.com')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'bob@example.com' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete user' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion' }));
+
+    await screen.findByText('Page 1 of 1');
+    expect(fake.calls.at(-1)?.url.searchParams.get('page')).toBe('1');
   });
 });

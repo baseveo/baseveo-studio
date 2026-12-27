@@ -158,11 +158,33 @@ export const apiDescriptionSchema = z.object({
   components: z.object({ schemas: z.record(z.string(), describedObjectSchema) }),
 });
 
-/** A user account, as the auth service's admin API describes it. */
-export const userSchema = z.object({
+/**
+ * A user account, as the auth service's admin API describes it. The other fields are kept, for the
+ * raw JSON of the users screen.
+ */
+export const userSchema = z.looseObject({
   id: z.string(),
-  email: z.string(),
+  /** Null for an anonymous user. */
+  email: z.string().nullable(),
   created_at: z.string(),
+  email_confirmed_at: z.string().nullable().default(null),
+  last_sign_in_at: z.string().nullable().default(null),
+  /** Set even once the ban has ended. */
+  banned_until: z.string().nullable().default(null),
+  is_anonymous: z.boolean().default(false),
+  user_metadata: z.record(z.string(), z.unknown()).default({}),
+  app_metadata: z.record(z.string(), z.unknown()).default({}),
+  factors: z
+    .array(
+      z.object({
+        id: z.string(),
+        friendly_name: z.string(),
+        factor_type: z.string(),
+        status: z.string(),
+        created_at: z.string(),
+      }),
+    )
+    .default([]),
 });
 
 /** Body of GET /auth/v1/admin/users. */

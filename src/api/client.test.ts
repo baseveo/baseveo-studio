@@ -121,9 +121,11 @@ describe('user and file calls', () => {
       page: 2,
       perPage: 25,
       email: 'alice',
+      anonymous: false,
     });
 
     expect(Object.fromEntries(fake.calls[0]?.url.searchParams ?? [])).toEqual({
+      anonymous: 'false',
       page: '2',
       per_page: '25',
       email: 'alice',

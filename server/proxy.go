@@ -18,6 +18,11 @@ import (
 // nothing else, so the key it adds opens no route Studio does not need.
 var forwardedPrefixes = []string{"/meta/v1/", "/rest/v1/", "/auth/v1/admin/", "/storage/v1/", functionsPrefix}
 
+// exactForwarded are the routes of the auth service that Studio calls one by one: an
+// invitation, a sign-in link and a password reset. The rest of /auth/v1 signs people in, which
+// Studio's key has no business doing.
+var exactForwarded = []string{"POST /auth/v1/invite", "POST /auth/v1/otp", "POST /auth/v1/recover"}
+
 // functionsPrefix holds the administration of edge functions, and the functions themselves, which
 // Studio calls to try them.
 const functionsPrefix = "/functions/v1/"
@@ -134,7 +139,7 @@ func newAPIHandler(settings apiSettings) http.Handler {
 		}
 		// A path with "." or ".." segments could leave the forwarded routes once the gateway
 		// cleans it: refused rather than cleaned here.
-		if path.Clean(name) != name || !forwarded(name) {
+		if path.Clean(name) != name || !forwarded(request.Method, name) {
 			writeError(writer, http.StatusNotFound, "not_found", "Studio does not forward this route.")
 			return
 		}
@@ -151,7 +156,10 @@ func newAPIHandler(settings apiSettings) http.Handler {
 	})
 }
 
-func forwarded(name string) bool {
+func forwarded(method, name string) bool {
+	if slices.Contains(exactForwarded, method+" "+name) {
+		return true
+	}
 	return slices.ContainsFunc(forwardedPrefixes, func(prefix string) bool {
 		return strings.HasPrefix(name, prefix) || name == strings.TrimSuffix(prefix, "/")
 	})

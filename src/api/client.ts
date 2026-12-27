@@ -103,6 +103,18 @@ export interface UserSearch {
   readonly perPage: number;
   /** Keeps the users whose email holds this text; empty keeps all. */
   readonly email: string;
+  /** Keeps only anonymous users when true, only the others when false; null keeps all. */
+  readonly anonymous: boolean | null;
+}
+
+/** What an administrator changes about a user; an absent field stays as it is. */
+export interface UserUpdate {
+  /** Keys to set, and keys to remove, which are null. The others stay. */
+  readonly user_metadata?: Readonly<Record<string, unknown>>;
+  readonly app_metadata?: Readonly<Record<string, unknown>>;
+  readonly email_confirm?: true;
+  /** A duration such as 24h, or none to lift a ban. */
+  readonly ban_duration?: string;
 }
 
 /** What the storage service sorts files by. */
@@ -142,7 +154,16 @@ export interface ApiClient {
   describeApi(): Promise<ApiDescription>;
   listUsers(search: UserSearch): Promise<UsersPage>;
   createUser(email: string, password: string): Promise<User>;
-  deleteUser(id: string): Promise<void>;
+  /** Deletes the user, or keeps their row without their address when soft. */
+  deleteUser(id: string, options?: { readonly soft: boolean }): Promise<void>;
+  getUser(id: string): Promise<User>;
+  updateUser(id: string, update: UserUpdate): Promise<User>;
+  /** Creates the account and sends it an invitation link. */
+  inviteUser(email: string, metadata?: Readonly<Record<string, unknown>>): Promise<User>;
+  /** Sends a sign-in link to an address that has an account; never creates one. */
+  sendMagicLink(email: string): Promise<void>;
+  sendPasswordReset(email: string): Promise<void>;
+  deleteFactor(userID: string, factorID: string): Promise<void>;
   listBuckets(): Promise<Bucket[]>;
   createBucket(id: string, settings: BucketSettings): Promise<Bucket>;
   /** Replaces the bucket's visibility and limits; a null limit removes it. */
@@ -261,6 +282,7 @@ export function createApiClient(transport: Transport): ApiClient {
   }
 
   const tablePath = (table: string) => `/rest/v1/${encodeURIComponent(table)}`;
+  const userPath = (id: string) => `/auth/v1/admin/users/${encodeURIComponent(id)}`;
   const objectPath = (bucket: string, name: string) =>
     `/storage/v1/object/${encodeURIComponent(bucket)}/${encodeObjectName(name)}`;
 
@@ -337,13 +359,34 @@ export function createApiClient(transport: Transport): ApiClient {
       if (search.email !== '') {
         parameters.set('email', search.email);
       }
+      if (search.anonymous !== null) {
+        parameters.set('anonymous', String(search.anonymous));
+      }
       return call('GET', `/auth/v1/admin/users?${parameters.toString()}`, usersResponseSchema);
     },
     createUser(email, password) {
       return call('POST', '/auth/v1/admin/users', userSchema, { email, password });
     },
-    async deleteUser(id) {
-      await send('DELETE', `/auth/v1/admin/users/${encodeURIComponent(id)}`);
+    async deleteUser(id, options) {
+      await send('DELETE', `${userPath(id)}${options?.soft === true ? '?soft=true' : ''}`);
+    },
+    getUser(id) {
+      return call('GET', userPath(id), userSchema);
+    },
+    updateUser(id, update) {
+      return call('PUT', userPath(id), userSchema, update);
+    },
+    inviteUser(email, metadata) {
+      return call('POST', '/auth/v1/invite', userSchema, { email, data: metadata });
+    },
+    async sendMagicLink(email) {
+      await send('POST', '/auth/v1/otp', { payload: { json: { email, create_user: false } } });
+    },
+    async sendPasswordReset(email) {
+      await send('POST', '/auth/v1/recover', { payload: { json: { email } } });
+    },
+    async deleteFactor(userID, factorID) {
+      await send('DELETE', `${userPath(userID)}/factors/${encodeURIComponent(factorID)}`);
     },
     listBuckets() {
       return call('GET', '/storage/v1/bucket', z.array(bucketSchema));

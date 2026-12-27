@@ -44,7 +44,9 @@ export function HomePage({ client, schema, connection, location, copyText }: Hom
     }
     show(client.listTables(schema), setTables);
     show(
-      client.listUsers({ page: 1, perPage: 1, email: '' }).then((page) => page.total),
+      client
+        .listUsers({ page: 1, perPage: 1, email: '', anonymous: null })
+        .then((page) => page.total),
       setUserCount,
     );
     return () => {

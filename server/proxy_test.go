@@ -88,6 +88,39 @@ func TestForwardsOnlyTheRoutesStudioUses(t *testing.T) {
 	}
 }
 
+func TestForwardsTheAuthRoutesOfUserAdministrationAlone(t *testing.T) {
+	tests := []struct {
+		method string
+		path   string
+		want   int
+	}{
+		{http.MethodPost, "/auth/v1/invite", http.StatusOK},
+		{http.MethodPost, "/auth/v1/otp", http.StatusOK},
+		{http.MethodPost, "/auth/v1/recover", http.StatusOK},
+		{http.MethodGet, "/auth/v1/invite", http.StatusNotFound},
+		{http.MethodPost, "/auth/v1/invite/more", http.StatusNotFound},
+		{http.MethodPost, "/auth/v1/otps", http.StatusNotFound},
+		{http.MethodPost, "/auth/v1/recovery-codes", http.StatusNotFound},
+		{http.MethodPost, "/auth/v1/token", http.StatusNotFound},
+		{http.MethodGet, "/auth/v1/user", http.StatusNotFound},
+		{http.MethodPut, "/auth/v1/user", http.StatusNotFound},
+	}
+	for _, test := range tests {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			target, last := fakeGateway(t)
+
+			response := send(t, newAPIHandler(testSettings(target)), test.method, "/api"+test.path, nil)
+
+			if response.Code != test.want {
+				t.Errorf("status %d, want %d", response.Code, test.want)
+			}
+			if reached := last.path != ""; reached != (test.want == http.StatusOK) {
+				t.Errorf("reached the gateway: %t", reached)
+			}
+		})
+	}
+}
+
 // A function's answer is code that Studio did not write: it must not run as a page of Studio.
 func TestAnAnswerOfAFunctionCannotRunInStudio(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {

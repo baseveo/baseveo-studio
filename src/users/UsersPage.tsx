@@ -1,36 +1,66 @@
-import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { errorMessage, type ApiClient } from '../api/client';
 import type { User, UsersPage as Page } from '../api/schemas';
+import type { CopyText } from '../snippets/CopyButton';
+import { InviteUserForm } from './InviteUserForm';
+import { NewUserForm } from './NewUserForm';
+import { UserBadges } from './UserBadges';
+import { UserPanel } from './UserPanel';
+import { moment, userName } from './userState';
 
 /** Users per page of the list. */
 export const usersPerPage = 50;
 
 interface UsersPageProps {
   readonly client: ApiClient;
+  /** Copies text to the clipboard; replaced in tests. */
+  readonly copyText?: CopyText;
 }
 
-/** Accounts of the project: search, create and delete them through the auth admin API. */
-export function UsersPage({ client }: UsersPageProps) {
+/** Accounts of the project: find, create, invite, change and delete them. */
+export function UsersPage({ client, copyText }: UsersPageProps) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [anonymous, setAnonymous] = useState<boolean | null>(null);
   const [found, setFound] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setFound(await client.listUsers({ page, perPage: usersPerPage, email: search }));
-      setError(null);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [client, page, search]);
+  const [form, setForm] = useState<'create' | 'invite' | null>(null);
+  const [selected, setSelected] = useState<User | null>(null);
+  /** Changes when the accounts do, to read the list again. */
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    // An answer that arrives after a newer request must not replace the newer list.
+    let current = true;
+    client.listUsers({ page, perPage: usersPerPage, email: search, anonymous }).then(
+      (answer) => {
+        if (!current) {
+          return;
+        }
+        setError(null);
+        const lastPage = Math.max(1, Math.ceil(answer.total / usersPerPage));
+        if (page > lastPage) {
+          // The last account of the last page was deleted.
+          setPage(lastPage);
+        } else {
+          setFound(answer);
+        }
+      },
+      (caught: unknown) => {
+        if (current) {
+          setError(errorMessage(caught));
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, page, search, anonymous, version]);
+
+  function reload() {
+    setVersion((previous) => previous + 1);
+  }
 
   async function create(email: string, password: string): Promise<string | null> {
     try {
@@ -38,20 +68,14 @@ export function UsersPage({ client }: UsersPageProps) {
     } catch (caught) {
       return errorMessage(caught);
     }
-    setCreating(false);
-    await load();
+    setForm(null);
+    reload();
     return null;
   }
 
-  async function confirmDelete(user: User) {
-    try {
-      await client.deleteUser(user.id);
-      setPendingDelete(null);
-      await load();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }
+  const closePanel = useCallback(() => {
+    setSelected(null);
+  }, []);
 
   const pageCount = found === null ? 1 : Math.max(1, Math.ceil(found.total / usersPerPage));
 
@@ -70,21 +94,55 @@ export function UsersPage({ client }: UsersPageProps) {
             }}
           />
         </label>
+        <label>
+          Show{' '}
+          <select
+            value={String(anonymous)}
+            onChange={(event) => {
+              setAnonymous(event.target.value === 'null' ? null : event.target.value === 'true');
+              setPage(1);
+            }}
+          >
+            <option value="null">All</option>
+            <option value="true">Anonymous</option>
+            <option value="false">Not anonymous</option>
+          </select>
+        </label>
         <button
           type="button"
           onClick={() => {
-            setCreating(true);
+            setForm('invite');
+          }}
+        >
+          Invite user
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setForm('create');
           }}
         >
           New user
         </button>
       </header>
 
-      {creating && (
+      {form === 'create' && (
         <NewUserForm
           onCreate={create}
           onCancel={() => {
-            setCreating(false);
+            setForm(null);
+          }}
+        />
+      )}
+      {form === 'invite' && (
+        <InviteUserForm
+          client={client}
+          onInvited={() => {
+            setForm(null);
+            reload();
+          }}
+          onCancel={() => {
+            setForm(null);
           }}
         />
       )}
@@ -92,7 +150,7 @@ export function UsersPage({ client }: UsersPageProps) {
       {error !== null && <p role="alert">{error}</p>}
 
       {found === null ? (
-        <p>Loading users…</p>
+        error === null && <p>Loading users…</p>
       ) : (
         <>
           <p>
@@ -102,49 +160,30 @@ export function UsersPage({ client }: UsersPageProps) {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Email</th>
-                  <th scope="col">ID</th>
+                  <th scope="col">User</th>
                   <th scope="col">Created</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">Last sign-in</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {found.users.map((user) => (
                   <tr key={user.id}>
-                    <td>{user.email}</td>
                     <td>
-                      <code>{user.id}</code>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => {
+                          setSelected(user);
+                        }}
+                      >
+                        {userName(user)}
+                      </button>
                     </td>
-                    <td>{new Date(user.created_at).toLocaleString('en-US')}</td>
-                    <td className="actions">
-                      {pendingDelete === user.id ? (
-                        <>
-                          <button
-                            type="button"
-                            className="danger"
-                            onClick={() => void confirmDelete(user)}
-                          >
-                            Confirm deletion
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPendingDelete(null);
-                            }}
-                          >
-                            Keep
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPendingDelete(user.id);
-                          }}
-                        >
-                          Delete
-                        </button>
-                      )}
+                    <td>{moment(user.created_at)}</td>
+                    <td>{moment(user.last_sign_in_at)}</td>
+                    <td>
+                      <UserBadges user={user} />
                     </td>
                   </tr>
                 ))}
@@ -176,66 +215,20 @@ export function UsersPage({ client }: UsersPageProps) {
           </nav>
         </>
       )}
+
+      {selected !== null && (
+        <UserPanel
+          key={selected.id}
+          client={client}
+          user={selected}
+          copyText={copyText}
+          onClose={closePanel}
+          onChange={(changed) => {
+            setSelected(changed);
+            reload();
+          }}
+        />
+      )}
     </section>
-  );
-}
-
-interface NewUserFormProps {
-  /** Resolves to an error message to show, or null once the user exists. */
-  readonly onCreate: (email: string, password: string) => Promise<string | null>;
-  readonly onCancel: () => void;
-}
-
-function NewUserForm({ onCreate, onCancel }: NewUserFormProps) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    const failure = await onCreate(email, password);
-    setSaving(false);
-    setError(failure);
-  }
-
-  return (
-    <form className="row-form" aria-label="New user" onSubmit={(event) => void submit(event)}>
-      <label>
-        Email
-        <input
-          type="email"
-          required
-          autoComplete="off"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-          }}
-        />
-      </label>
-      <label>
-        Password
-        <input
-          type="password"
-          required
-          autoComplete="new-password"
-          value={password}
-          onChange={(event) => {
-            setPassword(event.target.value);
-          }}
-        />
-      </label>
-      <p>The user then signs in with this password; they receive no email.</p>
-      {error !== null && <p role="alert">{error}</p>}
-      <div className="actions">
-        <button type="submit" disabled={saving}>
-          Create
-        </button>
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }
