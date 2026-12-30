@@ -25,6 +25,8 @@ async function openPage(tables: Table[], after: Table[] = tables, run: FakeRespo
     <TablesPage
       client={testClient(fake.fetch)}
       schema="public"
+      exposedSchema="public"
+      onSchemaChange={() => undefined}
       selectedName={null}
       query=""
       onOpen={onOpen}

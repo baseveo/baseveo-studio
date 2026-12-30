@@ -2,7 +2,9 @@ import { Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { errorMessage, type ApiClient } from '../api/client';
-import type { Table } from '../api/schemas';
+import { SchemaSelect } from '../schema/SchemaSelect';
+import { useTables } from '../schema/useTables';
+import { PrivateTableView } from './PrivateTableView';
 import { parseRowQuery, writeRowQuery } from './rowQuery';
 import { TableCreate } from './TableCreate';
 import { TableList } from './TableList';
@@ -10,13 +12,17 @@ import { TableView } from './TableView';
 
 interface TablesPageProps {
   readonly client: ApiClient;
+  /** The schema whose tables are listed. */
   readonly schema: string;
+  /** The schema that the API exposes, the only one whose tables are edited here. */
+  readonly exposedSchema: string;
   /** The table to open, from the URL; null opens the first one. */
   readonly selectedName: string | null;
   /** The filters, sort and page of the table, as the URL writes them. */
   readonly query: string;
   /** Opens a table, or the first one for null, with the filters, sort and page of query. */
   readonly onOpen: (name: string | null, query: string) => void;
+  readonly onSchemaChange: (schema: string) => void;
   /** The screen where policies are written, and how to go there. */
   readonly policiesHref: string;
   readonly onOpenPolicies: () => void;
@@ -24,43 +30,31 @@ interface TablesPageProps {
   readonly onUnsaved: (table: string | null) => void;
 }
 
-/** Table editor: the tables of the schema beside the rows of the selected one. */
+/**
+ * Table editor: the tables of a schema beside the rows of the selected one, which are read only
+ * outside the exposed schema.
+ */
 export function TablesPage({
   client,
   schema,
+  exposedSchema,
   selectedName,
   query,
   onOpen,
+  onSchemaChange,
   policiesHref,
   onOpenPolicies,
   onUnsaved,
 }: TablesPageProps) {
-  const [tables, setTables] = useState<Table[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [creating, setCreating] = useState(false);
-  const shown = useRef(true);
+  const { tables, error, replaceTables } = useTables(client, schema);
+  // Both belong to the schema they were made in: going to another one drops them.
+  const [search, setSearch] = useState({ schema, text: '' });
+  const [creatingIn, setCreatingIn] = useState<string | null>(null);
+  const searched = search.schema === schema ? search.text : '';
+  const exposed = schema === exposedSchema;
+  /** The schema on screen, null once the page is left. */
+  const shown = useRef<string | null>(schema);
   const rowQuery = useMemo(() => parseRowQuery(query), [query]);
-
-  useEffect(() => {
-    let current = true;
-    client.listTables(schema).then(
-      (listed) => {
-        if (current) {
-          setTables(listed);
-        }
-      },
-      (caught: unknown) => {
-        if (current) {
-          setError(errorMessage(caught));
-        }
-      },
-    );
-    // A late answer for a schema or client the page no longer shows is dropped.
-    return () => {
-      current = false;
-    };
-  }, [client, schema]);
 
   const selected =
     selectedName === null ? tables?.[0] : tables?.find((table) => table.name === selectedName);
@@ -73,20 +67,20 @@ export function TablesPage({
   );
 
   useEffect(() => {
-    shown.current = true;
+    shown.current = schema;
     return () => {
-      shown.current = false;
+      shown.current = null;
     };
-  }, []);
+  }, [schema]);
 
   /** Reads the tables again after a change to one of them, and opens it under the name it has now. */
   async function structureChanged(name: string | null, previous: string | null) {
     try {
       const listed = await client.listTables(schema);
-      // The user may have gone to another screen in the meantime.
-      if (shown.current) {
-        setTables(listed);
-        setCreating(false);
+      // The user may have gone to another screen or schema in the meantime.
+      if (shown.current === schema) {
+        replaceTables(listed);
+        setCreatingIn(null);
         if (name !== previous) {
           onOpen(name, '');
         }
@@ -97,40 +91,43 @@ export function TablesPage({
     }
   }
 
-  if (error !== null) {
-    return <p role="alert">{error}</p>;
-  }
-  if (tables === null) {
-    return <p>Loading tables…</p>;
-  }
-  const visibleTables = tables.filter((t) =>
-    t.name.toLowerCase().includes(search.trim().toLowerCase()),
-  );
+  const visibleTables =
+    tables?.filter((t) => t.name.toLowerCase().includes(searched.trim().toLowerCase())) ?? [];
   return (
     <div className="tables-page">
       <aside>
         <h2>Tables</h2>
+        <SchemaSelect
+          client={client}
+          value={schema}
+          exposedSchema={exposedSchema}
+          onChange={onSchemaChange}
+        />
         <div className="table-search">
           <Search size={15} aria-hidden="true" />
           <input
             type="search"
             aria-label="Search tables"
             placeholder="Search tables"
-            value={search}
+            value={searched}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setSearch({ schema, text: e.target.value });
             }}
           />
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setCreating(true);
-          }}
-        >
-          <Plus size={15} aria-hidden="true" /> New table
-        </button>
-        {visibleTables.length === 0 && tables.length > 0 ? (
+        {exposed && tables !== null && (
+          <button
+            type="button"
+            onClick={() => {
+              setCreatingIn(schema);
+            }}
+          >
+            <Plus size={15} aria-hidden="true" /> New table
+          </button>
+        )}
+        {tables === null ? (
+          error === null && <p>Loading tables…</p>
+        ) : visibleTables.length === 0 && tables.length > 0 ? (
           <p role="status">No matching tables.</p>
         ) : (
           <TableList
@@ -143,14 +140,27 @@ export function TablesPage({
           />
         )}
       </aside>
-      {selected === undefined && selectedName !== null && (
+      {error !== null && <p role="alert">{error}</p>}
+      {tables !== null && selected === undefined && selectedName !== null && (
         <p role="alert">
           There is no table {selectedName} in {schema}.
         </p>
       )}
-      {selected !== undefined && (
+      {selected !== undefined && !exposed && (
+        <PrivateTableView
+          key={JSON.stringify([schema, selected.name])}
+          client={client}
+          schema={schema}
+          table={selected}
+          query={rowQuery}
+          onQueryChange={(next) => {
+            onOpen(selected.name, writeRowQuery(next));
+          }}
+        />
+      )}
+      {selected !== undefined && exposed && (
         <TableView
-          key={selected.name}
+          key={JSON.stringify([schema, selected.name])}
           client={client}
           schema={schema}
           table={selected}
@@ -162,7 +172,7 @@ export function TablesPage({
           }}
         />
       )}
-      {creating && (
+      {exposed && creatingIn === schema && (
         <TableCreate
           client={client}
           schema={schema}
@@ -170,7 +180,7 @@ export function TablesPage({
           onOpenPolicies={onOpenPolicies}
           onCreated={(name) => structureChanged(name, null)}
           onClose={() => {
-            setCreating(false);
+            setCreatingIn(null);
           }}
         />
       )}

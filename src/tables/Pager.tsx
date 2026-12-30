@@ -10,7 +10,7 @@ interface PagerProps {
 
 /** Which rows are on screen, the way to the others, and how many at a time. */
 export function Pager({ shown, query, loading, onChange }: PagerProps) {
-  const { rows, offset, total } = shown;
+  const { rows, offset, total, truncated } = shown;
   return (
     <nav aria-label="Pages" className="pages">
       <button
@@ -32,7 +32,7 @@ export function Pager({ shown, query, loading, onChange }: PagerProps) {
       </span>
       <button
         type="button"
-        disabled={rows.length < query.pageSize || loading}
+        disabled={(rows.length < query.pageSize && truncated !== true) || loading}
         onClick={() => {
           onChange({ ...query, page: query.page + 1 });
         }}

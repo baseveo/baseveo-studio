@@ -17,7 +17,7 @@ Each Baseveo version publishes the image, `ghcr.io/baseveo/baseveo-studio:vX.Y.Z
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `STUDIO_API_URL`                               | the gateway, as Studio's server reaches it, such as `http://gateway:8000`; required                                   |
 | `SERVICE_ROLE_KEY`                             | the key Studio's server calls the gateway with; required, and refused when it contains `change-me` (an example value) |
-| `STUDIO_SCHEMA`                                | the schema the API exposes, which Studio edits; `public` by default                                                   |
+| `STUDIO_SCHEMA`                                | the schema the API exposes, the one Studio edits; `public` by default                                                 |
 | `STUDIO_PUBLIC_API_URL`                        | the gateway as applications reach it, such as `https://api.example.com`; shown on the home screen                     |
 | `ANON_KEY`                                     | the key that ships in applications, shown on the home screen; refused when it is the `SERVICE_ROLE_KEY`               |
 | `STUDIO_DATABASE_HOST`, `STUDIO_DATABASE_PORT` | where Postgres is published, for the connection string of the home screen                                             |
@@ -36,7 +36,7 @@ pnpm install && pnpm dev
 
 Vite sends `/api/` to that stack's Studio, which adds the key (`STUDIO_DEV_API` names another one).
 
-Each screen has its address (`/`, `/tables/public/todos`, `/sql`, `/schema`, `/users`, `/policies`, `/files`, `/realtime`, `/functions/send-email`), which can be bookmarked or shared. A table's address holds its filters, sort and page too: `/tables/public/todos?filter=email:ilike:*@acme.com&order=created_at.desc`.
+Each screen has its address (`/`, `/tables/public/todos`, `/sql`, `/schema`, `/schema/research`, `/users`, `/policies`, `/files`, `/realtime`, `/functions/send-email`), which can be bookmarked or shared. A table's address holds its filters, sort and page too: `/tables/public/todos?filter=email:ilike:*@acme.com&order=created_at.desc`.
 
 ## The package
 
@@ -77,7 +77,8 @@ Studio is released with Baseveo: the same `vX.Y.Z` tag as the services, tested w
 
 - Home shows how to connect an application: the API's URL, the `anon` key, which is public, the connection string without its password, and a first query on the project's first table. A value that the image was not given is shown with the variable to set. The `service_role` key and the database password never reach the page.
 - API docs describes the API as the rest service serves it at that moment, read again on each page: comments, types, defaults and whether row level security is on. The samples hold the public URL and the `anon` key, never the `service_role` key, but the list is what the `service_role` sees: an application's role may have fewer rights. Something created by a script appears after the rest service has read the schema again.
-- Rows are read through `/rest/v1` with the `service_role` key: RLS filters nothing. Only tables with a primary key can be edited; views and tables without a key are read-only.
+- Rows of the exposed schema are read through `/rest/v1` with the `service_role` key: RLS filters nothing. Only tables with a primary key can be edited; views and tables without a key are read-only.
+- The table editor and the schema view open the schema that the API exposes (`STUDIO_SCHEMA`), and can show the others. This is administrative browsing, not exposure: neither the API's configuration, nor the privileges, nor the policies change, and applications still cannot reach these schemas. Their rows are read through `/meta/v1/query`, one page at a time, as the `DATABASE_URL` user of the meta service, in a read-only transaction. They cannot be added, edited, imported, exported or deleted there: use the SQL editor. A table that this user may not read, or whose policies would hide rows from it, shows Postgres's refusal instead of an empty table.
 - Edits wait on screen until Save changes: a double click edits a cell, the panel edits or adds a whole row, and Delete marks the selected rows. They are saved together through `/meta/v1/query`, in the order they were made and in one transaction, as the database owner and so without RLS: when one is refused, nothing is saved and Studio shows which. Leaving the table with edits that wait asks for a confirmation.
 - Filters and sort are applied by the rest service, still without RLS. All the filters must hold. In `like` and `ilike`, `*` stands for any text, and `%` and `_` for themselves; `in` takes values separated by commas, in double quotes when they hold one. A click on a header sorts, Shift and a click adds a column to the sort; the primary key always comes last, so that pages stay stable. "About N rows" is the exact number on a small table and the planner's estimate on a large one.
 - `numeric` and `bigint` values are shown, edited, filtered and used as row keys as the strings the services send, with every digit: a key beyond 2^53 edits its own row, never its neighbour, and an amount such as `19.90` keeps its zero. Rows are sorted by Postgres, on the column's own type.

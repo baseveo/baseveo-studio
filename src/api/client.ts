@@ -96,6 +96,8 @@ export interface RowPage {
 export interface RowsRead {
   readonly rows: Row[];
   readonly total: number | null;
+  /** Whether the service left out the last rows of the page, for their number or their size. */
+  readonly truncated?: boolean;
 }
 
 /** Options of a page of users. */
@@ -165,9 +167,9 @@ export interface ApiClient {
   runQuery(script: string, signal?: AbortSignal): Promise<QueryResult[]>;
   /**
    * Runs statements in one transaction, as the database owner: the first that fails cancels them
-   * all, and the error says which.
+   * all, and the error says which. Aborting signal makes Postgres stop them.
    */
-  runStatements(statements: readonly Statement[]): Promise<QueryResult[]>;
+  runStatements(statements: readonly Statement[], signal?: AbortSignal): Promise<QueryResult[]>;
   readRows(table: string, page: RowPage, signal?: AbortSignal): Promise<RowsRead>;
   /** The rest service's own description of its tables and functions, as of now. */
   describeApi(): Promise<ApiDescription>;
@@ -367,8 +369,14 @@ export function createApiClient(transport: Transport): ApiClient {
       );
       return body.results;
     },
-    async runStatements(statements) {
-      const body = await call('POST', '/meta/v1/query', queryResponseSchema, { statements });
+    async runStatements(statements, signal) {
+      const body = await call(
+        'POST',
+        '/meta/v1/query',
+        queryResponseSchema,
+        { statements },
+        signal,
+      );
       return body.results;
     },
     async readRows(table, page, signal) {

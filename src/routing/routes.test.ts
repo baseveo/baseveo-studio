@@ -56,14 +56,25 @@ describe('parseRoute', () => {
 
   it('treats an unknown or malformed address as not found', () => {
     expect(
-      ['/billing', '/tables/public', '/sql/extra', '/tables/%E0/x'].map(
+      ['/billing', '/tables/public/a/b', '/schema/a/b', '/sql/extra', '/tables/%E0/x'].map(
         (path) => parseRoute(path).screen,
       ),
-    ).toEqual(['not-found', 'not-found', 'not-found', 'not-found']);
+    ).toEqual(['not-found', 'not-found', 'not-found', 'not-found', 'not-found']);
   });
 });
 
 describe('routePath', () => {
+  it('names a schema without a table, whatever its name holds', () => {
+    for (const route of [
+      { screen: 'tables', schema: 'my "lab"/1', table: null, query: '' },
+      { screen: 'schema', schema: 'my "lab"/1' },
+      { screen: 'schema', schema: null },
+    ] as const) {
+      expect(parseRoute(routePath(route))).toEqual(route);
+    }
+    expect(routePath({ screen: 'schema', schema: 'research' })).toBe('/schema/research');
+  });
+
   it('escapes the table name so that the address reads back the same', () => {
     const route = { screen: 'tables', schema: 'public', table: 'a/b c', query: '' } as const;
 

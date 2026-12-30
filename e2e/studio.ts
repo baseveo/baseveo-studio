@@ -225,6 +225,81 @@ try {
     assert.deepEqual(await titles(bob), []);
   });
 
+  await step('browse a schema that the API does not expose, without exposing it', async () => {
+    /** What clients of the API get of research, whatever their key. */
+    const refusals = async () => {
+      const profile = { headers: { 'Accept-Profile': 'research' } };
+      const answers = await Promise.all([
+        api('/rest/v1/items', profile),
+        api('/rest/v1/items', profile, alice),
+        api('/rest/v1/items', profile, anonKey),
+      ]);
+      return answers.map((answer) => answer.status);
+    };
+    const tables = page.getByRole('navigation', { name: 'Tables' });
+    const schemas = page.getByRole('combobox', { name: 'Schema' });
+    assert.deepEqual(await refusals(), [406, 406, 406]);
+    await open('Table editor');
+    await tables.getByText('items').click();
+    await cell('public item').waitFor();
+
+    await schemas.selectOption('research');
+    const restCalls: string[] = [];
+    const record = (request: { url: () => string }) => {
+      if (request.url().includes('/rest/v1')) {
+        restCalls.push(request.url());
+      }
+    };
+    page.on('request', record);
+    await tables.getByText('items').click();
+    await cell('research item 1').waitFor();
+    assert.equal(await cell('public item').count(), 0);
+    assert.equal(new URL(page.url()).pathname, '/tables/research/items');
+    for (const name of ['Add row', 'Import', 'Structure', 'Delete', 'New table']) {
+      assert.equal(await page.getByRole('button', { name }).count(), 0, name);
+    }
+    await button('Next').click();
+    await cell('research item 51').waitFor();
+    await page.reload();
+    await cell('research item 51').waitFor();
+    await page.goto(`${studioUrl}/tables/research/items?filter=checked:is:true&order=label.desc`);
+    await cell('research item 8').waitFor();
+    assert.equal(await cell('research item 7').count(), 0);
+    await page.goto(`${studioUrl}/tables/research/items?filter=id:in:7,9`);
+    await cell('research item 9').waitFor();
+    assert.equal(await cell('research item 8').count(), 0);
+    await page.goto(`${studioUrl}/tables/research/items?filter=label:ilike:*ITEM%201*&rows=25`);
+    await cell('research item 10').waitFor();
+    assert.equal(await cell('research item 2').count(), 0);
+    await tables.getByText('labels').click();
+    await cell('research item 1').waitFor();
+
+    await open('Schema');
+    await schemas.selectOption('research');
+    await page.getByRole('article', { name: 'Table odd "name"' }).getByRole('link').click();
+    await cell('quoted value').waitFor();
+    await page.goBack();
+    await page.getByRole('article', { name: 'Table items' }).getByRole('link').click();
+    await cell('research item 1').waitFor();
+    page.off('request', record);
+    assert.deepEqual(restCalls, [], 'private rows never go through the rest service');
+    assert.deepEqual(await refusals(), [406, 406, 406]);
+
+    // The accounts belong to the auth service, whose tables Studio's database user may not read.
+    await refusing(400, async () => {
+      await page.goto(`${studioUrl}/tables/auth/users`);
+      await page.getByRole('alert').filter({ hasText: 'Access denied' }).waitFor();
+    });
+    assert.equal(await cell('research item 1').count(), 0);
+    await page.goto(`${studioUrl}/tables/research/gone`);
+    await page.getByText('There is no table gone in research.').waitFor();
+
+    await schemas.selectOption('public');
+    await tables.getByText('items').click();
+    await cell('public item').waitFor();
+    await button('Add row').waitFor();
+  });
+
   await step('upload, download and delete a file', async () => {
     const content = Buffer.from('A made-up file: été, 1 2 3.\n');
     await open('Buckets');
