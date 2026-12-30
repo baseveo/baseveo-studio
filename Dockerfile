@@ -3,7 +3,7 @@
 # from its environment (STUDIO_API_URL, SERVICE_ROLE_KEY), so the key never reaches the browser.
 
 # The built files are the same for every platform: build them once, on the runner's platform.
-FROM --platform=$BUILDPLATFORM node:24 AS web
+FROM --platform=$BUILDPLATFORM node:26 AS web
 WORKDIR /source
 RUN npm install --global pnpm@10.33.3
 COPY package.json pnpm-lock.yaml ./
