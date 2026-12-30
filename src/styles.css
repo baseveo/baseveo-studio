@@ -1642,6 +1642,20 @@
 .baseveo-studio .tables-page aside nav {
   margin-top: 8px;
 }
+.baseveo-studio .schema-select {
+  margin-bottom: 8px;
+}
+.baseveo-studio .schema-select select {
+  width: 100%;
+}
+.baseveo-studio .schema-page .schema-select {
+  max-width: 320px;
+}
+.baseveo-studio .schema-select p {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--text-soft);
+}
 .baseveo-studio .table-search {
   position: relative;
 }

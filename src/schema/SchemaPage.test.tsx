@@ -46,6 +46,8 @@ async function showSchema(onOpenTable: (table: string) => void = () => undefined
     <SchemaPage
       client={testClient(fake.fetch)}
       schema="public"
+      exposedSchema="public"
+      onSchemaChange={() => undefined}
       tableHref={(table) => `/tables/public/${table}`}
       onOpenTable={onOpenTable}
     />,
@@ -87,6 +89,8 @@ describe('SchemaPage', () => {
       <SchemaPage
         client={testClient(fake.fetch)}
         schema="public"
+        exposedSchema="public"
+        onSchemaChange={() => undefined}
         tableHref={() => '/'}
         onOpenTable={() => undefined}
       />,

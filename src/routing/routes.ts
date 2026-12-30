@@ -9,13 +9,14 @@ export type Route =
   | { readonly screen: 'home' }
   | {
       readonly screen: 'tables';
+      /** Null for the schema that the API exposes. */
       readonly schema: string | null;
       readonly table: string | null;
       /** The filters, sort and page of the table, as the address writes them, without "?". */
       readonly query: string;
     }
   | { readonly screen: 'sql' }
-  | { readonly screen: 'schema' }
+  | { readonly screen: 'schema'; readonly schema: string | null }
   | { readonly screen: 'users' }
   | { readonly screen: 'policies' }
   | { readonly screen: 'files' }
@@ -51,8 +52,8 @@ export function parseRoute(location: string): Route {
   if (screen === undefined) {
     return { screen: 'home' };
   }
-  if (screen === 'tables' && rest.length === 0) {
-    return { screen: 'tables', schema: null, table: null, query: '' };
+  if (screen === 'tables' && rest.length <= 1) {
+    return { screen: 'tables', schema: rest[0] ?? null, table: null, query: '' };
   }
   if (screen === 'tables' && rest.length === 2 && rest[0] !== undefined && rest[1] !== undefined) {
     return { screen: 'tables', schema: rest[0], table: rest[1], query };
@@ -68,12 +69,14 @@ export function parseRoute(location: string): Route {
   ) {
     return { screen, kind: rest[0], name: rest[1] };
   }
+  if (screen === 'schema' && rest.length <= 1) {
+    return { screen, schema: rest[0] ?? null };
+  }
   if (screen === 'functions' && rest.length <= 1) {
     return { screen, name: rest[0] ?? null };
   }
   if (
     (screen === 'sql' ||
-      screen === 'schema' ||
       screen === 'users' ||
       screen === 'policies' ||
       screen === 'files' ||
@@ -89,11 +92,16 @@ export function parseRoute(location: string): Route {
 export function routePath(route: Route): string {
   switch (route.screen) {
     case 'tables':
-      return route.schema === null || route.table === null
-        ? '/tables'
+      if (route.schema === null) {
+        return '/tables';
+      }
+      return route.table === null
+        ? `/tables/${encodeURIComponent(route.schema)}`
         : `/tables/${encodeURIComponent(route.schema)}/${encodeURIComponent(route.table)}${
             route.query === '' ? '' : `?${route.query}`
           }`;
+    case 'schema':
+      return route.schema === null ? '/schema' : `/schema/${encodeURIComponent(route.schema)}`;
     case 'functions':
       return route.name === null ? '/functions' : `/functions/${encodeURIComponent(route.name)}`;
     case 'api-docs':

@@ -23,18 +23,20 @@ export interface GuardedLocation {
   readonly setUnsaved: (table: string | null) => void;
 }
 
-function staysOn(path: string, table: string): boolean {
+function staysOn(path: string, schema: string, table: string): boolean {
   const route = parseRoute(path);
-  return route.screen === 'tables' && route.table === table;
+  // A table of another schema may have the same name.
+  return route.screen === 'tables' && (route.schema ?? schema) === schema && route.table === table;
 }
 
-/** Follows location, except away from a table that has unsaved edits. */
-export function useGuardedLocation(location: StudioLocation): GuardedLocation {
+/** Follows location, except away from a table of schema, the only one edited, with unsaved edits. */
+export function useGuardedLocation(location: StudioLocation, schema: string): GuardedLocation {
   const [shown, setShown] = useState(location.path);
   const [unsaved, setUnsaved] = useState<string | null>(null);
   const [departures, setDepartures] = useState(0);
   const moved = location.path !== shown;
-  const leaving = moved && unsaved !== null && !staysOn(location.path, unsaved) ? unsaved : null;
+  const leaving =
+    moved && unsaved !== null && !staysOn(location.path, schema, unsaved) ? unsaved : null;
   if (moved && leaving === null) {
     setShown(location.path);
   }

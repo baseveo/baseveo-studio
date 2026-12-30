@@ -1,5 +1,5 @@
 import { Table2, Plus, Download, Upload, Columns3, Rows3 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { ApiClient } from '../api/client';
 import type { Row, Table } from '../api/schemas';
@@ -24,7 +24,7 @@ import { SidePanel } from './SidePanel';
 import { TableStructure } from './TableStructure';
 import { changesLabel, useChanges } from './useChanges';
 import { useUnsaved } from './useUnsaved';
-import { useRows, type ShownRows } from './useRows';
+import { exposedRows, useRows, type ShownRows } from './useRows';
 
 interface TableViewProps {
   readonly client: ApiClient;
@@ -65,7 +65,8 @@ export function TableView({
   onUnsaved,
   onStructureChanged,
 }: TableViewProps) {
-  const { shown, error, loading, reload } = useRows(client, table, query);
+  const read = useMemo(() => exposedRows(client, table), [client, table]);
+  const { shown, error, loading, reload } = useRows(read, query);
   const { changes, failure, notice, saving, setChanges, save } = useChanges(client, schema, table);
   const [compact, setCompact] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);

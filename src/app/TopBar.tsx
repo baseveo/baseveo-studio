@@ -18,7 +18,7 @@ export function TopBar({ schema }: TopBarProps) {
       </span>
       <span className="studio-project">
         <Database aria-hidden="true" size={15} />
-        <span className="studio-muted">schema</span>
+        <span className="studio-muted">exposed schema</span>
         <code>{schema}</code>
       </span>
       <span className="studio-badge">Self-hosted</span>

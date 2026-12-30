@@ -34,7 +34,8 @@ export function gridRowId(table: Table, row: Row, index: number): string {
   return canEditRows(table) ? rowId(rowKey(table, row)) : String(index);
 }
 
-function Value({ value, column }: { readonly value: unknown; readonly column?: string }) {
+/** A value as the grids show it. */
+export function Value({ value, column }: { readonly value: unknown; readonly column?: string }) {
   if (typeof value === 'string' && value.trim() && value.length <= 50) {
     if (column === 'name' && value.includes(' ')) {
       const initials = value

@@ -32,7 +32,7 @@ const SqlEditor = lazy(async () => {
 export interface StudioProps {
   /** How requests reach the project, with their credentials. */
   readonly transport: Transport;
-  /** The schema the rest service exposes; Studio edits rows of this schema only. */
+  /** The schema the rest service exposes: the first one shown, and the only one Studio edits. */
   readonly schema: string;
   /** How an application reaches the project, for the home screen; not configured by default. */
   readonly connection?: ProjectConnection;
@@ -54,7 +54,7 @@ export function Studio({
   hostLinks = [],
 }: StudioProps) {
   const client = useMemo(() => createApiClient(transport), [transport]);
-  const guarded = useGuardedLocation(location);
+  const guarded = useGuardedLocation(location, schema);
   const route = parseRoute(guarded.path);
 
   let screen: ReactNode;
@@ -75,30 +75,33 @@ export function Studio({
         />
       );
       break;
-    case 'tables':
-      screen =
-        route.schema !== null && route.schema !== schema ? (
-          <p role="alert">
-            Studio edits the rows of the exposed schema, {schema}, and not of {route.schema}.
-          </p>
-        ) : (
-          <TablesPage
-            key={guarded.departures}
-            onUnsaved={guarded.setUnsaved}
-            policiesHref={location.href('/policies')}
-            onOpenPolicies={() => {
-              location.navigate('/policies');
-            }}
-            client={client}
-            schema={schema}
-            selectedName={route.table}
-            query={route.query}
-            onOpen={(table, query) => {
-              location.navigate(routePath({ screen: 'tables', schema, table, query }));
-            }}
-          />
-        );
+    case 'tables': {
+      const viewed = route.schema ?? schema;
+      screen = (
+        <TablesPage
+          key={guarded.departures}
+          onUnsaved={guarded.setUnsaved}
+          policiesHref={location.href('/policies')}
+          onOpenPolicies={() => {
+            location.navigate('/policies');
+          }}
+          client={client}
+          schema={viewed}
+          exposedSchema={schema}
+          selectedName={route.table}
+          query={route.query}
+          onOpen={(table, query) => {
+            location.navigate(routePath({ screen: 'tables', schema: viewed, table, query }));
+          }}
+          onSchemaChange={(next) => {
+            location.navigate(
+              routePath({ screen: 'tables', schema: next, table: null, query: '' }),
+            );
+          }}
+        />
+      );
       break;
+    }
     case 'sql':
       screen = (
         <Suspense fallback={<p role="status">Loading the SQL editor…</p>}>
@@ -106,20 +109,26 @@ export function Studio({
         </Suspense>
       );
       break;
-    case 'schema':
+    case 'schema': {
+      const viewed = route.schema ?? schema;
+      const tablePath = (table: string) =>
+        routePath({ screen: 'tables', schema: viewed, table, query: '' });
       screen = (
         <SchemaPage
           client={client}
-          schema={schema}
-          tableHref={(table) =>
-            location.href(routePath({ screen: 'tables', schema, table, query: '' }))
-          }
+          schema={viewed}
+          exposedSchema={schema}
+          tableHref={(table) => location.href(tablePath(table))}
           onOpenTable={(table) => {
-            location.navigate(routePath({ screen: 'tables', schema, table, query: '' }));
+            location.navigate(tablePath(table));
+          }}
+          onSchemaChange={(next) => {
+            location.navigate(routePath({ screen: 'schema', schema: next }));
           }}
         />
       );
       break;
+    }
     case 'users':
       screen = <UsersPage client={client} />;
       break;

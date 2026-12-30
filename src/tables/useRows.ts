@@ -23,13 +23,33 @@ export interface RowsState {
   readonly reload: () => void;
 }
 
+/** Reads the page of rows that query asks for. */
+export type RowReader = (query: RowQuery, signal: AbortSignal) => Promise<RowsRead>;
+
+/** Reads the rows of a table of the exposed schema, through the rest service. */
+export function exposedRows(client: ApiClient, table: Table): RowReader {
+  return (query, signal) =>
+    client.readRows(
+      table.name,
+      {
+        limit: query.pageSize,
+        offset: (query.page - 1) * query.pageSize,
+        filters: query.filters,
+        order: stableOrder(query.order, table.primary_key),
+        select: selectList(table.columns),
+        count: 'estimated',
+      },
+      signal,
+    );
+}
+
 const noRows: ShownRows = { rows: [], total: null, offset: 0 };
 
 /**
- * The rows of table that query asks for. Only the last request counts: a new one, or leaving the
- * table, drops the answer of the one before, whichever comes first and whether it succeeded or not.
+ * The rows that query asks for. Only the last request counts: a new one, another reader or leaving
+ * the table drops the answer of the one before, whichever comes first and whether it succeeded or not.
  */
-export function useRows(client: ApiClient, table: Table, query: RowQuery): RowsState {
+export function useRows(read: RowReader, query: RowQuery): RowsState {
   const [shown, setShown] = useState(noRows);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,38 +59,25 @@ export function useRows(client: ApiClient, table: Table, query: RowQuery): RowsS
     const request = new AbortController();
     const offset = (query.page - 1) * query.pageSize;
     setLoading(true);
-    client
-      .readRows(
-        table.name,
-        {
-          limit: query.pageSize,
-          offset,
-          filters: query.filters,
-          order: stableOrder(query.order, table.primary_key),
-          select: selectList(table.columns),
-          count: 'estimated',
-        },
-        request.signal,
-      )
-      .then(
-        (read) => {
-          if (!request.signal.aborted) {
-            setShown({ ...read, offset });
-            setError(null);
-            setLoading(false);
-          }
-        },
-        (caught: unknown) => {
-          if (!request.signal.aborted) {
-            setError(errorMessage(caught));
-            setLoading(false);
-          }
-        },
-      );
+    read(query, request.signal).then(
+      (page) => {
+        if (!request.signal.aborted) {
+          setShown({ ...page, offset });
+          setError(null);
+          setLoading(false);
+        }
+      },
+      (caught: unknown) => {
+        if (!request.signal.aborted) {
+          setError(errorMessage(caught));
+          setLoading(false);
+        }
+      },
+    );
     return () => {
       request.abort();
     };
-  }, [client, table, query, readings]);
+  }, [read, query, readings]);
 
   const reload = useCallback(() => {
     setReadings((count) => count + 1);
