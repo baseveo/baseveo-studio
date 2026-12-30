@@ -24,7 +24,7 @@ COPY server/ ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/studio-server .
 RUN mkdir -p /out/licenses/go && cp /usr/local/go/LICENSE /out/licenses/go/
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=web /source/dist /studio
 COPY --from=server /out/studio-server /studio-server
 COPY --from=web /licenses /licenses
