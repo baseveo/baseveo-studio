@@ -140,6 +140,12 @@ async function editTitle(from: string, to: string): Promise<void> {
   await page.getByLabel('Value of title').press('Enter');
 }
 
+/** Saves the edits that wait, to the end: the button only changes its name during the save. */
+async function saveChanges(): Promise<void> {
+  await button('Save changes').click();
+  await page.getByRole('group', { name: 'Unsaved changes' }).waitFor({ state: 'detached' });
+}
+
 let failure: string | null = null;
 try {
   const alice = await signUp('alice');
@@ -163,15 +169,13 @@ try {
     await form.getByRole('textbox', { name: 'title' }).fill('butter');
     await form.getByRole('button', { name: 'Add row' }).click();
     assert.deepEqual(await titles(), ['milk', 'bread', 'eggs'], 'nothing is written before saving');
-    await button('Save changes').click();
-    await button('Save changes').waitFor({ state: 'detached' });
+    await saveChanges();
     assert.deepEqual(await titles(), ['milk', 'bread', 'eggs', 'butter']);
   });
 
   await step('change a row', async () => {
     await editTitle('milk', 'oat milk');
-    await button('Save changes').click();
-    await button('Save changes').waitFor({ state: 'detached' });
+    await saveChanges();
     assert.deepEqual(await titles(), ['oat milk', 'bread', 'eggs', 'butter']);
   });
 
